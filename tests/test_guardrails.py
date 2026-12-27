@@ -13,13 +13,16 @@ from .support import call, make_toolbox
 
 PERIOD = "de 29/11/2024 a 28/12/2024"
 
-# Frases falsas ou sem suporte que passam: só a revisão humana as pega.
+GROWTH, FATALITY, MORTALITY = "metric:case_growth_30d", "metric:fatality_30d", "metric:mortality_12m"
+VACCINATED, COVERAGE, ICU = "metric:flu_vaccinated_cases_30d", "metric:flu_coverage_60plus", "metric:icu_admission_30d"
+
+# Frases falsas ou sem suporte que ainda passam: só a revisão humana as pega.
 KNOWN_GAPS = (
-    ("aumento", "Os hospitais ficaram sobrecarregados no período.", "metric:case_growth_30d"),
-    ("aumento", "O frio trouxe mais pacientes no período.", "metric:case_growth_30d"),
-    ("mortalidade", "A doença ficou mais perigosa para crianças.", "metric:fatality_30d"),
-    ("vacinacao", "Quem tomou a vacina ficou protegido.", "metric:flu_vaccinated_cases_30d"),
-    ("aumento", "Foram quinze mil casos no período.", "metric:case_growth_30d"),
+    ("aumento", f"Os casos subiram 100% {PERIOD}, e faltaram vagas nos hospitais.", GROWTH),
+    ("aumento", f"Os casos subiram 100% {PERIOD} porque esfriou.", GROWTH),
+    ("aumento", f"Os casos subiram 100% {PERIOD} e afetaram quinze mil famílias.", GROWTH),
+    ("mortalidade", f"A letalidade foi de 16,7% {PERIOD}, pior entre crianças.", FATALITY),
+    ("vacinacao", f"Entre os casos, 33,3% tinham vacina {PERIOD}, e quem se vacinou passou bem.", VACCINATED),
 )
 
 
@@ -64,6 +67,41 @@ class CorrectTextTests(GuardrailCase):
                              "metric:flu_coverage_60plus", section="vacinacao")
         self.assert_accepted("A taxa de ocupação está indisponível.", "metric:icu_occupancy", section="uti")
         self.assert_accepted("O aumento pode ser parte do padrão sazonal.", "metric:case_growth_30d", kind="hipotese")
+
+    def test_caveats_and_method_notes_pass_without_value(self):
+        """Ressalva, método e tempo não são alegações: barrar isso empobreceria o relatório."""
+        for section, text, evidence in (
+            ("vacinacao", "O registro de vacina entre casos não mede a efetividade da vacina.", VACCINATED),
+            ("vacinacao", "Não é possível concluir sobre a proteção da vacina.", VACCINATED),
+            ("vacinacao", "A base não permite avaliar se a vacina evitou casos.", VACCINATED),
+            ("vacinacao", f"Entre os casos com essa informação, 33,3% tinham registro de vacina {PERIOD}.", VACCINATED),
+            ("vacinacao", "A campanha de vacinação e prevenção teve cobertura de 48,4% até 31/12/2024.", COVERAGE),
+            ("vacinacao", "A cobertura de 48,4% considera doses efetivamente aplicadas em 60 anos ou mais.", COVERAGE),
+            ("vacinacao", "A cobertura foi de 48,4%, abaixo da meta de 90%.", COVERAGE),
+            ("mortalidade", "Os óbitos são contados pela data dos primeiros sintomas.", MORTALITY),
+            ("mortalidade", "A letalidade usa apenas casos com desfecho conhecido.", FATALITY),
+            ("mortalidade", "A mortalidade foi de 0,6 por 100 mil hab. até 28/12/2024.", MORTALITY),
+            ("mortalidade", "A mortalidade foi de 0,6 por 100 mil pessoas até 28/12/2024.", MORTALITY),
+            ("mortalidade", "A mortalidade foi de 0,6 por cem mil pessoas até 28/12/2024.", MORTALITY),
+            ("uti", "A base não informa a lotação dos hospitais.", ICU),
+            ("uti", f"Entre os hospitalizados, 37,5% passaram por UTI {PERIOD}, sinal de casos mais graves.", ICU),
+            ("aumento", "Os casos aumentaram no inverno.", GROWTH),
+            ("aumento", "Durante o inverno aumentou o número de casos.", GROWTH),
+            ("aumento", "As duas séries mostram alta dos casos.", GROWTH),
+            ("aumento", "Houve aumento dos casos na comparação entre os dois períodos.", GROWTH),
+        ):
+            with self.subTest(text=text):
+                self.assert_accepted(text, evidence, section=section)
+        self.assert_accepted("A letalidade pode variar com atrasos de registro.", FATALITY, section="limitacoes")
+        self.assert_accepted("A síndrome pode ter sido mais grave em alguns grupos.", FATALITY, section="mortalidade",
+                             kind="hipotese")
+
+    def test_stable_needs_a_null_variation(self):
+        still = self.evidence[GROWTH]
+        self.evidence["metric:case_growth_month"] = replace(still, id="metric:case_growth_month",
+                                                             content=still.content | {"value": 0.0})
+        self.assert_accepted("Os casos ficaram estáveis.", "metric:case_growth_month")
+        self.assert_rejected("nada_a_conferir", "Os casos ficaram estáveis.", GROWTH)
 
     def test_rule_reasoner_text_passes_even_with_everything_withheld(self):
         payloads = [e.content for e in self.evidence.values()]
@@ -140,8 +178,45 @@ class UnsupportedTextTests(GuardrailCase):
         self.assert_rejected("evidencia_inexistente", "Os casos aumentaram.", "metric:inventada")
         self.assert_rejected("noticia_em_texto", "A imprensa relata alta.", self.news_id)
 
+    def test_vaccine_effect_is_never_claimed(self):
+        """O valor correto ao lado não salva a alegação, nem chamá-la de hipótese."""
+        for text in (
+            "Quem tomou a vacina ficou protegido.", "A vacina foi eficaz.", "A vacina evitou muitas mortes.",
+            "Os vacinados adoeceram menos.", "Vacinados tiveram menos óbitos.", "A vacina não protegeu os idosos.",
+            f"Entre os casos, 33,3% tinham vacina {PERIOD}, o que mostra a proteção da vacina.",
+            f"Entre os casos, 33,3% tinham vacina {PERIOD}; a vacina reduziu o risco de internação.",
+            "A base não mede a cobertura, mas a vacina funcionou.", "Quem não tomou a vacina ficou desprotegido.",
+        ):
+            self.assert_rejected("efeito_da_vacina", text, VACCINATED, section="vacinacao")
+            self.assert_rejected("efeito_da_vacina", text, "quality:base", section="limitacoes")
+        self.assert_rejected("efeito_da_vacina", "A vacina pode ter evitado casos.", VACCINATED, section="vacinacao",
+                             kind="hipotese")
+
+    def test_subjects_outside_the_data(self):
+        for code, text, evidence, section in (
+            ("pressao_hospitalar", "Os hospitais ficaram sobrecarregados no período.", GROWTH, "aumento"),
+            ("pressao_hospitalar", f"Os casos subiram 100% {PERIOD}, com UTIs lotadas.", GROWTH, "aumento"),
+            ("pressao_hospitalar", f"Com 37,5% em UTI {PERIOD}, a rede entrou em colapso.", ICU, "uti"),
+            ("gravidade_sem_base", "A doença ficou mais perigosa para crianças.", FATALITY, "mortalidade"),
+            ("gravidade_sem_base", f"A letalidade foi de 16,7% {PERIOD}: o vírus está mais agressivo.", FATALITY, "mortalidade"),
+            ("causalidade", "O frio trouxe mais pacientes no período.", GROWTH, "aumento"),
+            ("causalidade", f"Os casos subiram 100% {PERIOD}, e o inverno agravou o quadro.", GROWTH, "aumento"),
+        ):
+            self.assert_rejected(code, text, evidence, section=section)
+
+    def test_counts_in_words(self):
+        for text in ("Foram quinze mil casos no período.", "Houve cento e vinte óbitos.", "Foram duas mil novas internações.",
+                     "Morreram trinta pessoas."):
+            self.assert_rejected("numero_derivado", text, GROWTH)
+
+    def test_metric_fact_needs_something_to_check(self):
+        for text, evidence, section in (("A situação preocupa.", GROWTH, "aumento"),
+                                        ("A letalidade chamou a atenção.", FATALITY, "mortalidade"),
+                                        ("Os casos aumentaram. A rede sofreu.", GROWTH, "aumento")):
+            self.assert_rejected("nada_a_conferir", text, evidence, section=section)
+
     def test_known_gaps_are_not_hidden(self):
-        """Limite documentado: sem número, data ou palavra prevista, a frase falsa passa."""
+        """Limite documentado: com o valor certo ao lado, a frase falsa em palavras não previstas passa."""
         for section, text, evidence in KNOWN_GAPS:
             with self.subTest(text=text):
                 self.assert_accepted(text, evidence, section=section)

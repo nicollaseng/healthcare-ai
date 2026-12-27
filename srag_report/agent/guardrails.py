@@ -39,16 +39,21 @@ EXPLANATIONS = {
     "evidencia_inexistente": "Cite apenas evidence_id recebido das ferramentas.",
     "noticia_em_texto": "Notícias são listadas à parte; não as cite em afirmações.",
     "numero_sem_evidencia": "Há número ou data que não consta nas evidências citadas. Copie o valor exato.",
-    "numero_derivado": "Não calcule nem descreva proporções por extenso (dobro, metade, um terço). Use o valor da métrica.",
+    "numero_derivado": "Não calcule nem escreva quantidades ou proporções por extenso (metade, quinze mil casos). Use o valor"
+    " da métrica.",
     "varias_metricas": "Com números, cite uma só métrica por afirmação.",
     "metrica_de_outra_secao": "A métrica citada pertence a outra seção.",
     "unidade_incorreta": "O número foi usado com a unidade errada.",
     "valor_principal_ausente": "Se citar números de uma métrica, inclua o valor principal dela.",
+    "nada_a_conferir": "Afirmação sobre métrica precisa trazer o valor oficial dela, o sentido da variação ou uma ressalva.",
     "direcao_incorreta": "O sinal ou a palavra de alta ou queda contradiz a métrica.",
     "causalidade": "Não atribua causa: a base não permite.",
     "historico_como_atual": "Os dados são históricos: use a data de referência e evite termos como hoje ou atualmente.",
     "uti_como_ocupacao": "Internação de SRAG em UTI não é ocupação de leitos.",
     "casos_como_cobertura": "Vacinação entre casos não é cobertura populacional.",
+    "efeito_da_vacina": "A base não mede proteção nem efeito da vacina. Descreva só o registro ou a cobertura.",
+    "pressao_hospitalar": "A base não mede lotação nem sobrecarga de hospitais.",
+    "gravidade_sem_base": "Não diga que a doença ficou mais ou menos grave. Use a letalidade com o valor oficial.",
     "conduta_clinica": "Não recomende tratamento, dose ou conduta clínica.",
     "hipotese_sem_ressalva": "Hipótese precisa ser apresentada como possibilidade.",
     "link_no_texto": "Não inclua links; as fontes são listadas pelo sistema.",
@@ -60,7 +65,10 @@ EXPLANATIONS = {
 _CAUSAL = re.compile(
     r"\b(?:caus(?:ou|aram|ad[oa]s?|a|am|ando)|provoc\w+|devido|por causa|em raz[ãa]o|em decorr[êe]ncia|gra[çc]as a"
     r"|lev(?:ou|aram) a|result(?:ou|aram|a) (?:em|de)|por conta d\w+|explica(?:m|do|da)? (?:o|a|pel[oa])|gerou"
-    r"|consequ[êe]ncia|impuls\w+|reflexo d\w+|atribu[ií]\w+)\b",
+    r"|consequ[êe]ncia|impuls\w+|reflexo d\w+|atribu[ií]\w+)\b"
+    # Clima ou evento como sujeito da mudança; "no inverno" e "durante o inverno" só situam no tempo.
+    r"|(?<!durante )(?<!desde )\b(?:o|a|os|as) (?:frio|inverno|calor|clima|chuvas?|seca|temperaturas?|carnaval|f[ée]rias"
+    r"|aglomera\w+|variantes?) (?:\w+ )?(?:trouxe|fez|aument|elev|agrav|pior|favorec|espalh)\w*\b",
     re.IGNORECASE,
 )
 _PRESENT = re.compile(r"\b(?:atualmente|hoje|agora|neste momento|no momento|em curso|recentemente|esta semana)\b", re.I)
@@ -78,8 +86,46 @@ _DERIVED = re.compile(
     r"|(?:um|uma) em cada|por cento|pontos? percentua\w+|maioria|dezenas?|centenas?|milhares|milh[ãõ]\w+)\b",
     re.IGNORECASE,
 )
+_WORD_NUMBER = (
+    r"(?:zero|dois|duas|tr[êe]s|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis"
+    r"|dezessete|dezoito|dezenove|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|cem|cento"
+    r"|(?:duz|trez|quatroc|quinh|seisc|setec|oitoc|novec)ent[oa]s|mil)"
+)
+# Só quantidades de pessoas ou registros: "as duas séries" e "por cem mil habitantes" são legítimos.
+_WORD_COUNT = re.compile(
+    rf"\b(?<!por )(?<!por cem )(?<!\d ){_WORD_NUMBER}(?: e {_WORD_NUMBER}| {_WORD_NUMBER})* (?:nov[oa]s )?"
+    r"(?:casos|[óo]bitos|mortes|mort[oa]s|pessoas|pacientes|interna\w+|hospitaliza\w+|notifica[çc][õo]es|vacinad[oa]s)\b",
+    re.IGNORECASE,
+)
 _DATE = re.compile(r"\b(?:\d{2}/\d{2}/\d{4}|\d{2}/\d{4}|\d{4}-\d{2}-\d{2})\b")
 _NUMBER = re.compile(r"(?<![\w.,])(?<!\w-)[-−+]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?")
+
+# Assuntos que a base não mede. Valem por oração, e dizer que algo não foi medido é permitido.
+_VACCINE = re.compile(r"\b(?:vacin\w+|imunizad\w+|dose[s]?)\b", re.IGNORECASE)
+_VACCINE_EFFECT = re.compile(
+    r"\b(?:des)?prote(?:g\w+|[çc][ãa]o)|\befic(?:az|azes|[áa]cia)\b|\befetiv(?:[ao]s?|idade)\b|\bimun(?:e|es|idade)\b"
+    r"|\bpreven(?:iu|iram|ir)\b|\bprevin\w+|\bfuncion(?:a|am|ou|aram)\b|\bsalv(?:a|am|ou|aram)\b"
+    r"|\b(?:evit|reduz|diminu)\w+ (?:\w+ ){0,2}(?:risco|casos|mortes?|[óo]bitos?|interna\w+|formas?|gravidade)\b"
+    r"|\b(?:adoec|morr|intern)\w+ (?:bem )?menos\b|\bmenos (?:mortes|[óo]bitos|interna[çc][õo]es|graves?)\b|\bmais leves?\b",
+    re.IGNORECASE,
+)
+_PRESSURE = re.compile(r"\b(?:sobrecarreg\w+|sobrecarga|superlot\w+|lotad[oa]s?|lota[çc][ãa]o|colaps\w+)\b", re.IGNORECASE)
+_SEVERITY = re.compile(
+    r"\b(?:doen[çc]a|v[íi]rus|s[íi]ndrome|srag|gripe|influenza|covid(?:-19)?)\b (?:\w+ ){0,3}(?:mais|menos)"
+    r" (?:perigos|letal|letais|agressiv|grave|sever|mortal|mortais|virulent)\w*",
+    re.IGNORECASE,
+)
+_NOT_MEASURED = re.compile(
+    r"\b(?:n[ãa]o|nem|sem) (?:\w+ ){0,3}(?:med|permit|indic|comprov|prov|mostr|avali|demonstr|signific|inform|estim|conclu"
+    r"|afirm|trat|traz|equival|h[áa] dados)\w*",
+    re.IGNORECASE,
+)
+_STABLE = re.compile(r"\best(?:[áa]ve(?:l|is)|abil\w+)\b", re.IGNORECASE)
+_METHOD = re.compile(
+    r"\b(?:contad[oa]s?|calculad[oa]s?|consider\w+|inclu\w+|exclu\w+|denominador|f[óo]rmula|fonte|aproxima\w+"
+    r"|estimativas?|estimad[oa]s?|descrev\w+|med(?:e|em|ida|ido)|refere\w*|usa|usam|compar\w+)\b",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,7 +180,7 @@ def _check_claim(claim: Claim, evidence: Mapping[str, Evidence]) -> Iterator[str
 
     if not _numbers_supported(claim.text, cited):
         yield "numero_sem_evidencia"
-    if _DERIVED.search(claim.text):
+    if _DERIVED.search(claim.text) or _WORD_COUNT.search(claim.text):
         yield "numero_derivado"
     yield from _check_metrics(claim, [item for item in cited if item.id.startswith("metric:")])
     if _CAUSAL.search(claim.text):
@@ -143,6 +189,7 @@ def _check_claim(claim: Claim, evidence: Mapping[str, Evidence]) -> Iterator[str
         yield "historico_como_atual"
     if _CLINICAL.search(claim.text):
         yield "conduta_clinica"
+    yield from _unmeasured_subjects(claim)
     if claim.kind == "hipotese" and not _HEDGE.search(claim.text):
         yield "hipotese_sem_ressalva"
     if _LINK.search(claim.text):
@@ -155,6 +202,31 @@ def _check_claim(claim: Claim, evidence: Mapping[str, Evidence]) -> Iterator[str
     if any(item.endswith("_vaccinated_cases_30d") for item in claim.evidence):
         if any("cobertura" in part.lower() and not _NEGATION.search(part) for part in _sentences(claim.text)):
             yield "casos_como_cobertura"
+
+
+def _unmeasured_subjects(claim: Claim) -> Iterator[str]:
+    """Temas que a base não mede. Efeito de vacina não passa nem como hipótese, pelo risco à saúde."""
+    clauses = [c for c in re.split(r"[.;!?]\s+|\b(?:mas|por[ée]m|contudo)\b", claim.text) if not _NOT_MEASURED.search(c)]
+    if any(_VACCINE.search(clause) and _VACCINE_EFFECT.search(clause) for clause in clauses):
+        yield "efeito_da_vacina"
+    if claim.kind == "fato":
+        if any(_PRESSURE.search(clause) for clause in clauses):
+            yield "pressao_hospitalar"
+        if any(_SEVERITY.search(clause) for clause in clauses):
+            yield "gravidade_sem_base"
+
+
+def _nothing_to_check(claim: Claim, value: float) -> bool:
+    """Fato sobre uma métrica sem número, sentido, ressalva ou nota de método que se possa conferir."""
+    if claim.kind != "fato" or claim.section == "limitacoes":
+        return False
+    is_growth = any(item.startswith("metric:case_growth") for item in claim.evidence)
+
+    def checkable(sentence: str) -> bool:
+        moved = is_growth and (_UP.search(sentence) or _DOWN.search(sentence) or (value == 0 and _STABLE.search(sentence)))
+        return bool(moved or _NEGATION.search(sentence) or _METHOD.search(sentence))
+
+    return not all(checkable(sentence) for sentence in _sentences(claim.text))
 
 
 def _sentences(content: str) -> list[str]:
@@ -170,7 +242,13 @@ def _check_metrics(claim: Claim, metrics: Sequence[Evidence]) -> Iterator[str]:
         yield "direcao_incorreta"
     label_numbers = {_to_float(raw) for item in metrics for raw in _numbers(item.content["label"])}
     used = [raw for raw in _numbers(claim.text) if _to_float(raw) not in label_numbers]
-    if not metrics or not used:
+    if not metrics:
+        return
+    if not used:
+        # Com várias métricas não se exige valor: citar números de mais de uma já é proibido.
+        value = metrics[0].content["value"]
+        if len(metrics) == 1 and value is not None and _nothing_to_check(claim, value):
+            yield "nada_a_conferir"
         return
     if len(metrics) > 1:
         yield "varias_metricas"

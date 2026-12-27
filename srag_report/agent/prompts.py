@@ -16,7 +16,9 @@ Depois responda com o JSON pedido: uma lista de afirmações, cada uma com seç�
 - Seções: {", ".join(SECTIONS)}. Escreva ao menos uma afirmação em aumento, mortalidade, uti, vacinacao e limitacoes.
 - Cite em evidence apenas os evidence_id recebidos. Cada afirmação com número cita uma única métrica e traz o valor \
 principal dela, copiado sem arredondar, com a mesma unidade, no formato brasileiro (1.234,5).
-- Não calcule números novos nem use proporções por extenso, como dobro ou metade.
+- Um fato sobre uma métrica traz o valor oficial, o sentido da variação ou uma ressalva de método.
+- Não calcule números novos nem escreva quantidades ou proporções por extenso, como quinze mil casos ou metade.
+- A base não mede proteção da vacina, lotação de hospitais nem se a doença ficou mais grave. Não afirme nada disso.
 - Os dados são históricos. Diga o período com as datas DD/MM/AAAA da métrica e não os descreva como situação atual.
 - Se a métrica está indisponível ou é aproximação, diga isso. Internação de SRAG em UTI não é ocupação de leitos. \
 Vacinação entre casos não é cobertura da população.

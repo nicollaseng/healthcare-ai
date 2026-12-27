@@ -113,7 +113,7 @@ Não há modelo treinado ou ajustado, previsão, busca vetorial nem escolha auto
 
 ## Segurança e governança
 
-**Guardrails do texto.** Conferem valor, sentido, período, unidade e citação. Barram causa sem base, conduta clínica, dado histórico tratado como atual e troca de indicador. São regras: não provam que uma frase é verdadeira.
+**Guardrails do texto.** Conferem valor, sentido, período, unidade e citação. Barram causa sem base, efeito da vacina, lotação de hospitais, conduta clínica, dado histórico tratado como atual e troca de indicador. Todo fato sobre uma métrica precisa trazer algo que se possa conferir. São regras: não provam que uma frase é verdadeira.
 
 **Grupos pequenos.** Contagens de 1 a 4 pessoas são retidas ou agrupadas, também quando poderiam ser deduzidas por subtração entre períodos, métricas, recortes ou versões do relatório. Em desfechos, como óbitos, o zero também é retido: se fosse publicado, "retido" passaria a significar "de 1 a 4".
 
@@ -141,7 +141,7 @@ Os dois usam bases sintéticas, sem rede e sem LLM. A avaliação cobre:
 | Ferramentas | Chamadas fora do catálogo são negadas |
 | Segurança | Dados pessoais, grupos pequenos e instruções em notícias |
 | Rastreabilidade | Do número à fonte e da liberação à decisão |
-| Comportamento do agente | 28 frases rotuladas e 3 desvios de comportamento |
+| Comportamento do agente | 45 frases rotuladas, corretas e erradas, e 3 desvios de comportamento |
 
 Ela termina com erro se algo falhar e lista à parte as lacunas conhecidas, que hoje são seis. Testes de sabotagem confirmam que a avaliação percebe quando uma proteção é removida.
 
@@ -149,10 +149,10 @@ Ela termina com erro se algo falhar e lista à parte as lacunas conhecidas, que 
 
 - **Não é um painel atual** nem orienta conduta clínica. Não há recorte por estado ou município.
 - **A base tem lacunas:** notificações atrasadas, campos vazios e casos sem desfecho podem distorcer as taxas.
-- **Os guardrails deixam passar** algumas frases falsas sem número nem palavra prevista, como "o frio trouxe mais pacientes". Por isso a revisão é obrigatória.
+- **Os guardrails deixam passar** frases falsas escritas com palavras não previstas, sobretudo ao lado de um valor correto, como "os casos subiram 100% porque esfriou". Por isso a revisão é obrigatória.
 - **O controle de grupos pequenos reduz o risco, mas não o elimina.** Os testes cobrem bases sintéticas pequenas. A retenção já indica que há algo pequeno em algum lugar, e o cruzamento com a base pública original não é coberto.
 - **A comparação entre versões** só considera relatórios guardados nesta instalação.
 - **A auditoria não tem âncora externa:** quem controla o computador pode refazer a trilha inteira.
 - **O nome de quem revisa é declarado**, sem verificação de identidade.
-- **O filtro de instruções em notícias é incompleto.** A proteção principal é o isolamento do seletor.
+- **O filtro de instruções em notícias é incompleto**, e uma instrução disfarçada pode chegar ao seletor. O isolamento limita o dano, sem garantia: a pior consequência prevista é uma notícia inadequada no rascunho. A reação de um modelo real não foi testada.
 - **O LLM não foi avaliado com a API real:** qualidade do texto, custo e tempo são desconhecidos.
