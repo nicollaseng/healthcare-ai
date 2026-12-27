@@ -1,0 +1,22 @@
+.mcp.json
+.agentsroom/handoff-transcript-*.txt
+.agentsroom/handoff-summary-*.md
+.agentsroom/fork-context-*.txt
+.agentsroom/transfer-context-*.txt
+.agentsroom/handoff-context-*.txt
+
+# Dados brutos, banco local, relatorios e segredos nunca entram no repositorio
+data/
+var/
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
+*.sqlite*
+*.csv
+!tests/fixtures/*.csv
+.agentsroom/
+.claude/
