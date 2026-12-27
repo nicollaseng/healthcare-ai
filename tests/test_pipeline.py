@@ -84,6 +84,21 @@ class IntegrityTests(TemporaryDirectoryCase):
         self.assertEqual(database.read_bytes(), before)
 
 
+class PermissionTests(TemporaryDirectoryCase):
+    def test_database_is_private_even_while_being_written(self):
+        manifest = synthetic_manifest(self.directory, {2024: list(typical_day(DAY))})
+        database = self.directory / "agregado.sqlite"
+        modes = []
+
+        def census(_):
+            modes.append(database.with_name("agregado.sqlite.tmp").stat().st_mode & 0o777)
+            return iter(())
+
+        with mock.patch.object(pipeline.Aggregates, "census", census):
+            pipeline.ingest(manifest, self.directory, database, log=lambda _: None)
+        self.assertEqual([*modes, database.stat().st_mode & 0o777], [0o600, 0o600])
+
+
 class RepositoryTests(TemporaryDirectoryCase):
     def setUp(self):
         super().setUp()

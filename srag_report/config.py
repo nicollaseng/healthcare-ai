@@ -8,7 +8,8 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
-# Contagens de 1 a 4 nunca saem da camada de consulta: evitam reidentificação.
+# Contagens de 1 a 4 são tratadas como risco de reidentificação. A camada de análise
+# retém ou agrupa essas células; os limites do controle estão em governance/disclosure.py.
 SMALL_CELL_THRESHOLD = 5
 
 

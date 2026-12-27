@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import sqlite3
 from collections.abc import Mapping
 from contextlib import closing
@@ -38,6 +37,7 @@ def write_database(database: Path, metadata: Mapping[str, str], data: Aggregates
     database.parent.mkdir(parents=True, exist_ok=True)
     temporary = database.with_name(database.name + ".tmp")
     temporary.unlink(missing_ok=True)
+    temporary.touch(mode=0o600, exist_ok=False)  # restrito antes de receber qualquer dado
     with closing(sqlite3.connect(temporary)) as connection, connection:
         connection.executescript(SCHEMA.read_text(encoding="utf-8"))
         connection.executemany("INSERT INTO metadata VALUES (?, ?)", metadata.items())
@@ -56,5 +56,4 @@ def write_database(database: Path, metadata: Mapping[str, str], data: Aggregates
             [(year, "exclusion", rule, count, data.rows[year]) for (year, rule), count in data.exclusions.items()]
             + [(year, "issue", rule, count, data.accepted[year]) for (year, rule), count in data.issues.items()],
         )
-    os.chmod(temporary, 0o600)
     temporary.replace(database)

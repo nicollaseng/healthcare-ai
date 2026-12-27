@@ -59,6 +59,7 @@ class GoldenTests(unittest.TestCase):
         coverage = self.service.metric("flu_coverage_60plus")
         self.assertEqual((coverage.status, coverage.value), (Status.EXTERNAL, 48.4))
         self.assertTrue(coverage.source_url.startswith("https://www2.camara.leg.br/"))
+        self.assertIn("Meta: 90%. Em 2023: 63,3%.", coverage.caveats)
         for name in ("icu_admission_30d", "icu_census_30d", "flu_vaccinated_cases_30d"):
             self.assertEqual(self.service.metric(name).status, Status.PROXY)
 

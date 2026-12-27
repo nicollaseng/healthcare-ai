@@ -8,6 +8,7 @@ from datetime import date, timedelta
 from enum import StrEnum
 from typing import Any
 
+from ..formatting import number
 from ..governance.disclosure import Release
 from ..ingestion.manifest import Manifest
 from ..storage.repository import SragRepository
@@ -290,7 +291,7 @@ class MetricsCalculator:
             status=Status.EXTERNAL, value=data["value_pct"], source=data["source"], source_url=data["url"],
             caveats=(
                 data["notes"],
-                f"Meta: {data['target_pct']:.0f}%. Em {data['previous_year']}: {data['previous_value_pct']}%.",
+                f"Meta: {number(data['target_pct'])}%. Em {data['previous_year']}: {number(data['previous_value_pct'])}%.",
             ),
         )
 
