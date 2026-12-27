@@ -110,16 +110,10 @@ def write_claims(payloads: list[Any]) -> list[dict[str, Any]]:
             "profile:base",
         )
     ]
-    sections = {
-        "aumento": ("case_growth_30d", "case_growth_7d", "case_growth_month", "case_growth_year"),
-        "mortalidade": ("fatality_30d", "fatality_12m", "mortality_12m"),
-        "uti": ("icu_admission_30d", "icu_census_30d", "icu_occupancy"),
-        "vacinacao": ("flu_coverage_60plus", "covid_coverage", "flu_vaccinated_cases_30d", "covid_vaccinated_cases_30d"),
-    }
-    for section, names in sections.items():
-        for identifier in (f"metric:{name}" for name in names):
-            if identifier in metrics:
-                claims.append(claim(section, _describe(metrics[identifier]), identifier))
+    for name, (section, describe) in _SENTENCES.items():
+        if metric := metrics.get(f"metric:{name}"):
+            content = describe(metric, _period(metric)) if metric["value"] is not None else _unavailable(metric)
+            claims.append(claim(section, content, f"metric:{name}"))
     claims.append(
         claim(
             "limitacoes",
@@ -131,12 +125,40 @@ def write_claims(payloads: list[Any]) -> list[dict[str, Any]]:
     return claims
 
 
-def _describe(metric: dict[str, Any]) -> str:
-    period = f"de {day(metric['period_start'])} a {day(metric['period_end'])}"
-    if metric["value"] is None:
-        return f"{metric['label']}: indisponível no período {period}. {metric['caveats'][-1]}"
-    unit = "%" if metric["unit"] == "%" else f" {metric['unit']}"
-    sentence = f"{metric['label']}: {number(metric['value'])}{unit}, {period}."
-    if metric["status"] == "aproximacao":
-        sentence += f" {metric['caveats'][0]}"
-    return sentence
+def _period(metric: dict[str, Any]) -> str:
+    return f"de {day(metric['period_start'])} a {day(metric['period_end'])}"
+
+
+def _unavailable(metric: dict[str, Any]) -> str:
+    return f"{metric['label']}: indisponível no período {_period(metric)}. {metric['caveats'][-1]}"
+
+
+def _growth(versus: str) -> Callable[[dict[str, Any], str], str]:
+    def describe(metric: dict[str, Any], period: str) -> str:
+        value = metric["value"]
+        change = "não variaram (0%)" if value == 0 else f"{'subiram' if value > 0 else 'caíram'} {number(abs(value))}%"
+        return f"Os casos {change} {period}, em relação {versus}."
+
+    return describe
+
+
+# Só as métricas principais ganham frase; o relatório mostra todas em cartões.
+_SENTENCES: dict[str, tuple[str, Callable[[dict[str, Any], str], str]]] = {
+    "case_growth_30d": ("aumento", _growth("aos 30 dias anteriores")),
+    "case_growth_year": ("aumento", _growth("ao mesmo período do ano anterior")),
+    "fatality_30d": ("mortalidade", lambda m, period: (
+        f"Entre os casos com desfecho conhecido {period}, {number(m['value'])}% terminaram em óbito por SRAG."
+    )),
+    "mortality_12m": ("mortalidade", lambda m, period: (
+        f"Na população, a mortalidade por SRAG foi de {number(m['value'])} {m['unit']} {period}."
+    )),
+    "icu_admission_30d": ("uti", lambda m, period: (
+        f"Entre os hospitalizados com essa informação {period}, {number(m['value'])}% passaram por UTI."
+        " Isso indica gravidade dos casos, não ocupação de leitos."
+    )),
+    "icu_occupancy": ("uti", lambda m, period: f"{m['label']}: {number(m['value'])}% {period}."),
+    "flu_coverage_60plus": ("vacinacao", lambda m, period: (
+        f"{m['label']}: {number(m['value'])}% {period}, segundo a fonte oficial. {m['caveats'][-1]}"
+    )),
+    "covid_coverage": ("vacinacao", lambda m, period: f"{m['label']}: {number(m['value'])}% {period}."),
+}

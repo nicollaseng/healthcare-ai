@@ -71,7 +71,9 @@ class CorrectTextTests(GuardrailCase):
         others = [p for p in payloads if p["evidence_id"] in {"profile:base", "quality:base"}]
         reason = "Valor retido: permitiria identificar ou deduzir grupos com menos de 5 pessoas."
         hidden = [m | {"value": None, "status": "indisponivel", "caveats": [*m["caveats"], reason]} for m in metrics]
-        for name, values in (("normal", metrics), ("retido", hidden)):
+        falling = [m | ({"value": -35.2} if "growth" in m["evidence_id"] else {}) for m in metrics]
+        stable = [m | ({"value": 0.0} if "growth" in m["evidence_id"] else {}) for m in metrics]
+        for name, values in (("normal", metrics), ("queda", falling), ("estável", stable), ("retido", hidden)):
             evidence = self.evidence | {
                 m["evidence_id"]: replace(self.evidence[m["evidence_id"]], content=m) for m in values
             }
