@@ -96,7 +96,9 @@ class AuditLog:
             "previous": self._last,
         }
         entry["hash"] = digest(entry)
-        with self._path.open("a", encoding="utf-8") as handle:
+        # Criada só para o dono; ``O_APPEND`` nunca sobrescreve o que já existe.
+        descriptor = os.open(self._path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        with os.fdopen(descriptor, "a", encoding="utf-8") as handle:
             handle.write(json.dumps(entry, ensure_ascii=False, sort_keys=True) + "\n")
             handle.flush()
             os.fsync(handle.fileno())
