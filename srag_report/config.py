@@ -11,6 +11,8 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 # Contagens de 1 a 4 são tratadas como risco de reidentificação. A camada de análise
 # retém ou agrupa essas células; os limites do controle estão em governance/disclosure.py.
 SMALL_CELL_THRESHOLD = 5
+# Abaixo disto, uma taxa é instável e o recorte é pequeno demais para ser publicado.
+MIN_DENOMINATOR = 20
 
 
 @dataclass(frozen=True, slots=True)

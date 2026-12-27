@@ -125,6 +125,8 @@ class Attacker:
             yield "nao obitos fora da janela", (year[1] - year[0]) - (month[1] - month[0])
         if month and mortality:
             yield "mortalidade menos janela", mortality[0] - month[0]
+        if mortality and self.monthly:
+            yield "nao obitos em 12 meses", sum(self.monthly.values()) - mortality[0]
         if year and self.monthly:
             yield "abertos em 12 meses", sum(self.monthly.values()) - year[1]
 
@@ -164,6 +166,7 @@ class AttackTests(unittest.TestCase):
             }
             for row in service.breakdown(dimension):
                 if truth := true_rows.get(row["category"]):
+                    self.assertGreaterEqual(truth["closed"], 20)
                     parts = (truth["deaths"], truth["closed"] - truth["deaths"], truth["cases"] - truth["closed"])
                     self.assertFalse(any(0 < part < 5 for part in parts), row["category"])
 

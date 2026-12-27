@@ -8,12 +8,12 @@ from datetime import date, timedelta
 from enum import StrEnum
 from typing import Any
 
+from ..config import MIN_DENOMINATOR
 from ..formatting import number
-from ..governance.disclosure import Release
+from ..governance.disclosure import WITHHELD_REASON, Release
 from ..ingestion.manifest import Manifest
 from ..storage.repository import SragRepository
 
-MIN_DENOMINATOR = 20
 SIVEP = "SIVEP-Gripe / OpenDataSUS"
 SIVEP_URL = "https://opendatasus.saude.gov.br/dataset/srag-2021-a-2024"
 
@@ -166,7 +166,7 @@ class MetricsCalculator:
         current = self._repository.totals(*base.period)["cases"]
         previous = self._repository.totals(*before)["cases"]
         if previous < MIN_DENOMINATOR:
-            return base.with_caveat(f"Período de comparação com menos de {MIN_DENOMINATOR} casos.")
+            return base.with_caveat(WITHHELD_REASON)
         days_now, days_before = ((end - start).days + 1 for start, end in (base.period, before))
         return replace(
             base,
@@ -207,7 +207,7 @@ class MetricsCalculator:
         """Proporção ``parte / conhecidos``, com a completude ``conhecidos / total``."""
         part, known, total = counts
         if known < MIN_DENOMINATOR:
-            return base.with_caveat(f"Denominador menor que {MIN_DENOMINATOR}.")
+            return base.with_caveat(WITHHELD_REASON)
         return replace(
             base, status=status, value=percent(part, known), numerator=part, denominator=known,
             completeness_pct=percent(known, total),
@@ -263,7 +263,7 @@ class MetricsCalculator:
         )
         total = sum(self._repository.icu_census(*period).values())
         if total / 30 < MIN_DENOMINATOR:
-            return base.with_caveat("Média diária pequena demais para divulgação.")
+            return base.with_caveat(WITHHELD_REASON)
         return replace(
             base, status=Status.PROXY, value=round(total / 30, 1),
             releases=(Release("icu_patient_days", *period, total),),
