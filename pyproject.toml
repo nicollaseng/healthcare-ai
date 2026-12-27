@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "srag-report"
+description = "Relatório de SRAG assistido por agente, com dados agregados e revisão humana"
+readme = "README.md"
+requires-python = ">=3.12"
+dynamic = ["version"]
+dependencies = []
+
+[project.optional-dependencies]
+llm = ["anthropic"]
+
+[tool.setuptools]
+packages = { find = { include = ["srag_report*"] } }
+package-data = { srag_report = ["ingestion/sources.json", "reporting/style.css"] }
+
+[tool.setuptools.dynamic]
+version = { attr = "srag_report.__version__" }

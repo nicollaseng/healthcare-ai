@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Arquitetura do relatório de SRAG</title>
+<style>
+@page { size: A4 landscape; margin: 0; }
+body { margin: 0; font-family: system-ui, "Helvetica Neue", Arial, sans-serif; color: #191919; }
+svg { display: block; width: 297mm; height: 209mm; }
+.t { font-size: 14px; font-weight: 650; } .d { font-size: 11px; fill: #4a4a4a; } .l { font-size: 10.5px; fill: #1b5fae; }
+.h { font-size: 11px; font-weight: 650; fill: #5f5f5f; }
+.b { fill: #fff; stroke: #8a8a8a; } .core { fill: #eaf2fc; stroke: #1b5fae; stroke-width: 1.6; }
+.llm { fill: #fdf1e9; stroke: #c65a1e; } .human { fill: #eef8f1; stroke: #1e7a3c; stroke-width: 1.6; }
+.a { fill: none; stroke: #4a4a4a; stroke-width: 1.4; marker-end: url(#m); } .two { marker-start: url(#m); }
+.dash { stroke-dasharray: 5 4; } .zone { fill: none; stroke: #c65a1e; stroke-dasharray: 6 4; }
+</style></head><body>
+<svg viewBox="0 0 1120 788" xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="m" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L8,4L0,8z" fill="#4a4a4a"/></marker></defs>
+<text x="30" y="38" style="font-size:21px;font-weight:700">Arquitetura do relatório de SRAG</text>
+<text x="30" y="58" class="d">Os números são calculados por código. O agente consulta, escreve e cita. Uma pessoa decide se o relatório é liberado.</text>
+
+<text x="30" y="92" class="h">FONTES EXTERNAS</text><text x="290" y="92" class="h">DADOS (LOCAL)</text>
+<text x="550" y="92" class="h">AGENTE (LOCAL)</text><text x="850" y="92" class="h">QUEM ESCREVE</text>
+
+<rect class="b" x="30" y="104" width="200" height="84" rx="8"/><text class="t" x="44" y="128">OpenDataSUS</text>
+<text class="d" x="44" y="147">CSV do SIVEP-Gripe (2023 e</text><text class="d" x="44" y="163">2024) e dicionário</text>
+<rect class="b" x="30" y="324" width="200" height="84" rx="8"/><text class="t" x="44" y="348">IBGE e Min. da Saúde</text>
+<text class="d" x="44" y="367">População e cobertura vacinal:</text><text class="d" x="44" y="383">valores fixos, com fonte</text>
+<rect class="b" x="30" y="456" width="200" height="84" rx="8"/><text class="t" x="44" y="480">Notícias (RSS)</text>
+<text class="d" x="44" y="499">Agência Brasil, Fiocruz e</text><text class="d" x="44" y="515">Google Notícias, lista fechada</text>
+
+<rect class="b" x="290" y="104" width="200" height="84" rx="8"/><text class="t" x="304" y="128">Ingestão e limpeza</text>
+<text class="d" x="304" y="147">Tamanho e SHA-256, seleção de</text><text class="d" x="304" y="163">colunas, inválido vira ausente</text>
+<rect class="b" x="290" y="218" width="200" height="76" rx="8"/><text class="t" x="304" y="242">Banco SQLite</text>
+<text class="d" x="304" y="261">Só contagens nacionais.</text><text class="d" x="304" y="277">SQL fixo, somente leitura</text>
+<rect class="b" x="290" y="324" width="200" height="84" rx="8"/><text class="t" x="304" y="348">Métricas e séries</text>
+<text class="d" x="304" y="367">Cálculo determinístico e</text><text class="d" x="304" y="383">controle de grupos pequenos</text>
+<rect class="b" x="290" y="456" width="200" height="84" rx="8"/><text class="t" x="304" y="480">Cliente de notícias</text>
+<text class="d" x="304" y="499">Filtra por data e origem.</text><text class="d" x="304" y="515">Trata o texto como não confiável</text>
+
+<rect class="core" x="550" y="104" width="230" height="160" rx="8"/><text class="t" x="564" y="128">Orquestrador</text>
+<text class="d" x="564" y="149">Limita passos e chamadas</text><text class="d" x="564" y="167">Exige as consultas obrigatórias</text>
+<text class="d" x="564" y="185">Guardrails: valor, período, unidade,</text><text class="d" x="564" y="201">sentido, citação, causa e conduta</text>
+<text class="d" x="564" y="219">Devolve o texto para correção</text><text class="d" x="564" y="237">Se o modelo falhar, usa as regras</text>
+<rect class="core" x="550" y="324" width="230" height="84" rx="8"/><text class="t" x="564" y="348">Ferramentas</text>
+<text class="d" x="564" y="367">Perfil, qualidade, métricas, séries,</text><text class="d" x="564" y="383">recortes e notícias. Opções fechadas</text>
+
+<rect class="zone" x="838" y="100" width="256" height="196" rx="10"/>
+<rect class="llm" x="850" y="110" width="232" height="76" rx="8"/><text class="t" x="864" y="133">LLM redator (opcional)</text>
+<text class="d" x="864" y="151">Claude Opus 5.6 ou 5.5. Pede dados</text><text class="d" x="864" y="167">e redige. Nunca lê texto de notícia</text>
+<rect class="llm" x="850" y="194" width="232" height="76" rx="8"/><text class="t" x="864" y="217">LLM seletor (opcional)</text>
+<text class="d" x="864" y="235">Conversa separada, sem ferramentas.</text><text class="d" x="864" y="251">Só devolve IDs de uma lista fechada</text>
+<text class="l" x="850" y="288" style="fill:#c65a1e">API da Anthropic, não testada ao vivo</text>
+<rect class="b" x="850" y="324" width="232" height="84" rx="8"/><text class="t" x="864" y="348">Regras fixas (padrão)</text>
+<text class="d" x="864" y="367">Escrevem e escolhem notícias.</text><text class="d" x="864" y="383">Assumem quando o LLM falha</text>
+
+<rect class="b" x="550" y="596" width="230" height="84" rx="8"/><text class="t" x="564" y="620">Relatório em rascunho</text>
+<text class="d" x="564" y="639">Métricas, 2 gráficos, leituras citadas,</text><text class="d" x="564" y="655">notícias, qualidade e limitações</text>
+<rect class="human" x="850" y="596" width="232" height="84" rx="8"/><text class="t" x="864" y="620">Revisão humana</text>
+<text class="d" x="864" y="639">Interface local ou terminal, sem login.</text><text class="d" x="864" y="655">Confirma cada leitura e justifica</text>
+<rect class="human" x="850" y="712" width="232" height="50" rx="8"/><text class="t" x="864" y="733">Relatório liberado</text>
+<text class="d" x="864" y="750">HTML com a referência da revisão</text>
+<rect class="b" x="290" y="596" width="200" height="84" rx="8"/><text class="t" x="304" y="620">Auditoria</text>
+<text class="d" x="304" y="639">Eventos ligados por hash,</text><text class="d" x="304" y="655">sem valores, textos ou nomes</text>
+
+<path class="a" d="M230,146H286"/><path class="a" d="M390,188V214"/><path class="a" d="M390,294V320"/>
+<path class="a" d="M230,366H286"/><path class="a" d="M230,498H286"/>
+<path class="a" d="M490,366H546"/><path class="a" d="M490,498H610V412"/><text class="l" x="620" y="440">ao redator, só</text>
+<text class="l" x="620" y="455">a quantidade</text>
+<path class="a two" d="M665,268V320"/><text class="l" x="673" y="298">pede e recebe</text>
+<path class="a two" d="M784,148H846"/><path class="a two" d="M784,232H846"/>
+<path class="a two" d="M780,250H812V366H846"/>
+<path class="a" d="M730,408V592"/><text class="l" x="738" y="486">valores oficiais</text><text class="l" x="738" y="501">e leituras aprovadas</text><text class="l" x="738" y="516">pelos guardrails</text>
+<path class="a" d="M780,638H846"/><path class="a" d="M966,680V708"/><text class="l" x="974" y="699">só se aprovado</text>
+<path class="a dash" d="M550,638H494"/><path class="a dash" d="M850,666H820V700H390V684"/>
+<text class="l" x="400" y="716">agente, ferramentas, relatório e decisão geram eventos</text>
+</svg></body></html>
