@@ -17,10 +17,12 @@ CREDENTIAL = "sk-ant-SENTINELA-credencial"
 HASH = "a" * 64
 
 VALID_EVENTS = {
-    "run_started": {"mode": "regras", "model": "nenhum", "database_sha256": HASH, "code_version": "0.1.0"},
+    "run_started": {
+        "mode": "regras", "model": "nenhum", "prompts_sha256": HASH, "database_sha256": HASH, "code_version": "0.1.0",
+    },
     "item_withheld": {"item": "daily_30d"},
     "llm_called": {"model": "claude-opus-5-6", "stop_reason": "tool_use", "input_tokens": 10, "output_tokens": 5},
-    "llm_failed": {"reason": "indisponivel"},
+    "reasoner_failed": {"reason": "indisponivel"},
     "tool_called": {"tool": "get_metrics", "arguments": ["uti"]},
     "tool_denied": {"tool": "desconhecida", "reason": "ferramenta_desconhecida"},
     "tool_answered": {"tool": "get_metrics", "payload_sha256": HASH, "evidence": ["metric:icu_occupancy"]},

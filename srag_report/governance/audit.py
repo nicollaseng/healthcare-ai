@@ -35,10 +35,12 @@ MODEL = text(60, r"[a-z0-9.-]+")
 AMOUNT = {"type": "integer", "minimum": 0}
 
 EVENT_SCHEMAS: dict[str, dict[str, Any]] = {
-    "run_started": record(mode=one_of("llm", "regras"), model=MODEL, database_sha256=SHA256, code_version=MODEL),
+    "run_started": record(
+        mode=one_of("llm", "regras"), model=MODEL, prompts_sha256=SHA256, database_sha256=SHA256, code_version=MODEL
+    ),
     "item_withheld": record(item=CODE),
     "llm_called": record(model=MODEL, stop_reason=CODE, input_tokens=AMOUNT, output_tokens=AMOUNT),
-    "llm_failed": record(reason=CODE),
+    "reasoner_failed": record(reason=CODE),
     "tool_called": record(tool=CODE, arguments=array(CODE, 4)),
     "tool_denied": record(tool=CODE, reason=CODE),
     "tool_answered": record(tool=CODE, payload_sha256=SHA256, evidence=array(EVIDENCE_ID, 30)),

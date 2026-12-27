@@ -13,32 +13,12 @@ from unittest import mock
 from srag_report.news import client
 from srag_report.news.client import FEEDS, GOOGLE_NEWS, NewsClient, clean_text, is_citable, is_trusted
 
-REFERENCE, TODAY = date(2024, 12, 28), date(2026, 12, 27)
-BRASIL = "https://agenciabrasil.ebc.com.br/saude/noticia/exemplo"
-
-
-def item(title="SRAG em alta", link=BRASIL, day="Fri, 25 Dec 2026 12:00:00 -0300", description="Resumo", extra=""):
-    return (f"<item><title>{title}</title><link>{link}</link><pubDate>{day}</pubDate>"
-            f"<description>{description}</description>{extra}</item>")
-
-
-def feed(*items):
-    return f'<?xml version="1.0" encoding="utf-8"?><rss><channel>{"".join(items)}</channel></rss>'.encode()
-
-
-EMPTY = feed()
+from .support import BRASIL, EMPTY, TODAY, feed, item, news_client
+from .synthetic import REFERENCE
 
 
 def search(direct=EMPTY, google=EMPTY, period="recent", topic="srag"):
-    """Responde com conteúdo fixo; exceções são levantadas como falha da fonte."""
-
-    def fetcher(url):
-        content = google if GOOGLE_NEWS in url else direct if "agenciabrasil" in url else EMPTY
-        if isinstance(content, Exception):
-            raise content
-        return content
-
-    return NewsClient(REFERENCE, TODAY, fetcher).search(topic, period)
+    return news_client(direct, google).search(topic, period)
 
 
 class FilterTests(unittest.TestCase):
