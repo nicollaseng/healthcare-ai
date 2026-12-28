@@ -11,6 +11,7 @@ import os
 import re
 import secrets
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import date, datetime
 from pathlib import Path
@@ -31,6 +32,11 @@ from .news.client import NewsClient
 from .reporting.document import build_document
 from .reporting.html import render
 from .storage.repository import SragRepository
+
+try:
+    import fcntl
+except ImportError:  # Windows: sem trava entre processos
+    fcntl = None  # type: ignore[assignment]
 
 RUN_ID = re.compile(r"\d{8}-\d{6}-[0-9a-f]{6}")
 
@@ -68,13 +74,14 @@ class Run:
         execução é erro, nunca aprovação.
         """
         document = self.document()
-        audited = [e["details"] for e in read_events(self.file("audit.jsonl")) if e["event"] == "review_decided"]
+        events = [e for e in read_events(self.file("audit.jsonl")) if e["event"] == "review_decided"]
+        audited = [e["details"] | {"decided_at": e["time"]} for e in events]
         path = self.file("review.json")
         if not audited and not path.exists():
             return None
         try:
             review = read_json(path)
-            recorded = {name: review[name] for name in ("decision", "review_ref", "report_sha256")}
+            recorded = {name: review[name] for name in ("decision", "review_ref", "report_sha256", "decided_at")}
         except (OSError, ValueError, KeyError, TypeError):
             raise RunError("A decisão foi registrada só em parte. Gere um novo relatório.") from None
         if audited != [recorded] or recorded["report_sha256"] != digest(document):
@@ -87,7 +94,7 @@ class Run:
         return [path.name for path in paths if path.stat().st_mode & 0o077]
 
     def document(self) -> dict[str, Any]:
-        """Relatório, depois de conferir o hash dele e a trilha de auditoria inteira."""
+        """Relatório, depois de conferir o hash dele, a trilha de auditoria e o registro de contagens."""
         try:
             state = read_json(self.file("state.json"))
             document = read_json(self.file("report.json"))
@@ -96,16 +103,33 @@ class Run:
             raise RunError("Execução ausente, incompleta ou com trilha de auditoria alterada.") from None
         if digest(document) != state["report_sha256"]:
             raise RunError("O relatório foi alterado depois de gerado.")
+        self.releases()
         return document
 
     def releases(self) -> list[Release]:
         """Contagens exatas que esta versão deixa visíveis. Uso interno, na comparação entre versões."""
-        rows = read_json(self.file("releases.json"))
-        if digest(rows) != read_json(self.file("state.json"))["releases_sha256"]:
-            raise RunError("O registro de contagens foi alterado depois de gerado.")
+        try:
+            rows = read_json(self.file("releases.json"))
+            intact = digest(rows) == read_json(self.file("state.json"))["releases_sha256"]
+        except (OSError, ValueError, KeyError):
+            intact = False
+        if not intact:
+            raise RunError("O registro de contagens está ausente ou foi alterado depois de gerado.")
         return [
             Release(r["measure"], date.fromisoformat(r["start"]), date.fromisoformat(r["end"]), r["count"]) for r in rows
         ]
+
+
+@contextmanager
+def exclusive(runs_dir: Path) -> Iterator[None]:
+    """Uma decisão por vez, também entre processos. A trava some sozinha se o processo cair."""
+    descriptor = os.open(runs_dir / ".trava", os.O_WRONLY | os.O_CREAT, 0o600)
+    try:
+        if fcntl:
+            fcntl.flock(descriptor, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(descriptor)
 
 
 def list_runs(runs_dir: Path) -> Iterator[Run]:
@@ -121,7 +145,10 @@ def generate(
 ) -> Run:
     """Executa o agente e grava um rascunho. Nada é liberado aqui."""
     created = now or utc_now()
+    database_sha256 = sha256_of(settings.database) if settings.database.exists() else ""
     repository = SragRepository(settings.database)
+    if sha256_of(settings.database) != database_sha256:
+        raise RunError("A base foi trocada durante a abertura. Gere de novo.")
     analytics = AnalyticsService(repository, manifest)
     run = Run(settings.runs_dir, f"{created:%Y%m%d-%H%M%S}-{secrets.token_hex(3)}")
     settings.runs_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -130,7 +157,7 @@ def generate(
     audit = AuditLog(run.file("audit.jsonl"))
     audit.record(
         "run_started", mode=reasoner.mode, model=reasoner.model, prompts_sha256=PROMPTS_SHA256,
-        database_sha256=sha256_of(settings.database), code_version=__version__,
+        database_sha256=database_sha256, code_version=__version__,
     )
     for item in analytics.withheld:
         audit.record("item_withheld", item=item)

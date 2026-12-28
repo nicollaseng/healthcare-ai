@@ -28,7 +28,8 @@ class FilterTests(unittest.TestCase):
                          ("SRAG em alta", "Agência Brasil", date(2026, 12, 25), BRASIL))
 
     def test_dates_outside_window_missing_or_invalid(self):
-        for day in ("Fri, 25 Sep 2026 12:00:00 -0300", "Fri, 01 Jan 2027 12:00:00 -0300", "", "ontem", "32 Dec 2026"):
+        for day in ("Fri, 25 Sep 2026 12:00:00 -0300", "Fri, 01 Jan 2027 12:00:00 -0300", "", "ontem", "32 Dec 2026",
+                    "Fri, 31 Dec 9999 23:00:00 -0300", "Mon, 01 Jan 0001 00:00:00 +0300"):
             with self.subTest(day=day):
                 result = search(feed(item(day=day)))
                 self.assertEqual((result.items, result.irrelevant), ([], 1))

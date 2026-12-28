@@ -13,8 +13,9 @@ from .governance.audit import AuditError
 from .ingestion.download import IntegrityError, download
 from .ingestion.manifest import load_manifest
 from .ingestion.pipeline import IngestionError, SchemaError, ingest
-from .review import CHECKLIST, ReviewError, decide, export
-from .runs import Run, RunError, generate, list_runs
+from .reporting.html import render
+from .review import CHECKLIST, ReviewError, check_files, decide, discard, export
+from .runs import Run, RunError, generate, list_runs, write_private
 from .storage.repository import DatabaseNotReady
 
 # Erros previstos: a mensagem é escrita pelo projeto e não contém dados da base.
@@ -55,8 +56,8 @@ def _find(run_id: str) -> Run:
 
 def _verify(arguments: argparse.Namespace) -> None:
     run = _find(arguments.run_id)
-    run.document()
     run.review()
+    check_files(run)
     if exposed := run.exposed_files():
         raise RunError(f"Arquivos abertos a outros usuários: {', '.join(exposed)}.")
     print(f"Íntegro. Estado: {run.status}")
@@ -68,14 +69,36 @@ def _export(arguments: argparse.Namespace) -> None:
     print(f"Versão liberada: {run.file('relatorio.html')}")
 
 
+def _discard(arguments: argparse.Namespace) -> None:
+    run = _find(arguments.run_id)
+    print("A execução sai da lista, mas os arquivos ficam na pasta.")
+    print("Se ela já foi liberada, os próximos relatórios não serão mais comparados com ela.")
+    try:
+        if not _confirm("Descartar?"):
+            return
+    except EOFError:
+        raise ReviewError("Nada foi descartado.") from None
+    discard(run)
+    print("Descartada.")
+
+
 def _confirm(question: str) -> bool:
-    return input(f"{question} [s/n] ").strip().lower() == "s"
+    """Repete a pergunta até entender: a decisão é definitiva."""
+    while True:
+        answer = input(f"{question} [s/n] ").strip().lower()
+        if answer in {"s", "sim"}:
+            return True
+        if answer in {"n", "nao", "não"}:
+            return False
+        print("Responda s ou n.")
 
 
 def _review(arguments: argparse.Namespace) -> None:
     """Revisão no terminal, uma leitura por vez. Não há modo sem perguntas."""
     run = _find(arguments.run_id)
     document = run.document()
+    if run.status == "pendente":
+        write_private(run.file("rascunho.html"), render(document))  # refeito do relatório conferido
     print(f"Abra o rascunho: {run.file('rascunho.html')}\n")
     try:
         confirmed = [i for i, claim in enumerate(document["claims"]) if _confirm(f"- {claim['text']}\n  Confere?")]
@@ -120,10 +143,11 @@ def build_parser() -> argparse.ArgumentParser:
     report = command("report", _report, "executa o agente e gera um rascunho")
     command("list", _list, "lista as execuções e o estado de cada uma")
     review = command("review", _review, "revisa um rascunho no terminal")
-    verify = command("verify", _verify, "confere integridade, auditoria e permissões de uma execução")
+    verify = command("verify", _verify, "confere arquivos, auditoria e permissões de uma execução")
+    dropped = command("discard", _discard, "tira da lista uma execução inconsistente, sem apagar arquivos")
     released = command("export", _export, "grava de novo o HTML de um relatório já liberado")
     serve = command("serve", _serve, "abre a interface local de geração e revisão")
-    for added in (review, verify, released):
+    for added in (review, verify, released, dropped):
         added.add_argument("run_id", metavar="execucao")
     for added in (report, serve):
         added.add_argument("--llm", action="store_true", help="usa o modelo configurado em SRAG_LLM_MODEL")

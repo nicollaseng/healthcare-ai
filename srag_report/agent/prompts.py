@@ -14,6 +14,8 @@ séries e notícias recentes sobre SRAG. Você pode pedir várias ferramentas de
 
 Depois responda com o JSON pedido: uma lista de afirmações, cada uma com seção, tipo, texto e evidências.
 - Seções: {", ".join(SECTIONS)}. Escreva ao menos uma afirmação em aumento, mortalidade, uti, vacinacao e limitacoes.
+- No máximo 24 afirmações, com até 600 caracteres e 6 evidências cada.
+- Fatos nas seções aumento, mortalidade, uti e vacinacao citam a métrica descrita, não só a série ou o recorte.
 - Cite em evidence apenas os evidence_id recebidos. Cada afirmação com número cita uma única métrica e traz o valor \
 principal dela, copiado sem arredondar, com a mesma unidade, no formato brasileiro (1.234,5).
 - Um fato sobre uma métrica traz o valor oficial, o sentido da variação ou uma ressalva de método.

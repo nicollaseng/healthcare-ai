@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import hashlib
+import http.client
 import os
+import urllib.error
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
@@ -36,8 +38,14 @@ def verify(path: Path, source: SourceFile) -> str:
         raise IntegrityError(f"{path.name}: incompleto, {size} de {source.bytes} bytes")
     digest = sha256_of(path)
     if source.sha256 and digest != source.sha256:
-        raise IntegrityError(f"{path.name}: SHA-256 diferente do manifesto")
+        raise IntegrityError(f"{path.name}: SHA-256 diferente do manifesto; repita o comando download")
     return digest
+
+
+def _fetch(request: urllib.request.Request, partial: Path) -> None:
+    with urllib.request.urlopen(request, timeout=60) as response, partial.open("ab" if response.status == 206 else "wb") as output:
+        while chunk := response.read(CHUNK):
+            output.write(chunk)
 
 
 def download(source: SourceFile, raw_dir: Path, log: Callable[[str], None] = print) -> Path:
@@ -58,12 +66,16 @@ def download(source: SourceFile, raw_dir: Path, log: Callable[[str], None] = pri
             headers["Range"] = f"bytes={offset}-"
         log(f"{target.name}: baixando {source.bytes / 1e6:.0f} MB")
         request = urllib.request.Request(source.url, headers=headers)
-        with urllib.request.urlopen(request, timeout=60) as response:
-            mode = "ab" if response.status == 206 else "wb"
-            with partial.open(mode) as output:
-                while chunk := response.read(CHUNK):
-                    output.write(chunk)
-    verify(partial, source)
+        try:
+            _fetch(request, partial)
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError):
+            raise IntegrityError(f"{source.filename}: falha de rede; repita o comando para continuar de onde parou") from None
+    try:
+        verify(partial, source)
+    except IntegrityError:
+        if partial.stat().st_size >= source.bytes:
+            partial.unlink()  # completo, mas corrompido: não há o que retomar
+        raise
     partial.replace(target)
     log(f"{target.name}: concluído e íntegro")
     return target

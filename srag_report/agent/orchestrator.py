@@ -26,6 +26,7 @@ class Outcome:
     mode: str
     model: str
     fallback_reason: str | None
+    news_fallback: bool = False
 
 
 class Orchestrator:
@@ -52,8 +53,8 @@ class Orchestrator:
             claims = self._attempt(reasoner)
             if isinstance(claims, str):
                 raise AgentError(claims)
-        news = self._select_news(reasoner)
-        return Outcome(tuple(claims), news, reasoner.mode, reasoner.model, reason)
+        news, news_fallback = self._select_news(reasoner)
+        return Outcome(tuple(claims), news, reasoner.mode, reasoner.model, reason, news_fallback)
 
     def _attempt(self, reasoner: Reasoner) -> list[Claim] | str:
         """Afirmações aprovadas ou o código do motivo da falha."""
@@ -95,11 +96,11 @@ class Orchestrator:
                 return [*found, Violation("consulta_obrigatoria_ausente")]
         return found
 
-    def _select_news(self, reasoner: Reasoner) -> tuple[str, ...]:
-        """Seleção em contexto isolado; qualquer ID fora da lista invalida a resposta inteira."""
+    def _select_news(self, reasoner: Reasoner) -> tuple[tuple[str, ...], bool]:
+        """Seleção isolada e se as regras precisaram assumir. Um ID fora da lista invalida a resposta inteira."""
         prepared = self._toolbox.news_payload()
         if prepared is None:
-            return ()
+            return (), False
         payload, allowed = prepared
         try:
             selected = reasoner.select_news(payload, allowed)
@@ -108,8 +109,8 @@ class Orchestrator:
                 raise ReasonerError("selecao_invalida")
         except ReasonerError as error:
             self._audit.record("fallback_used", reason=error.code)
-            selected = RuleReasoner().select_news(payload, allowed)
-        return tuple(selected)
+            return tuple(RuleReasoner().select_news(payload, allowed)), True
+        return tuple(selected), False
 
     def _record_usage(self, model: str, stop_reason: str, input_tokens: int, output_tokens: int) -> None:
         self._audit.record(

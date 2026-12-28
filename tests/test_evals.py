@@ -4,7 +4,7 @@ import unittest
 from dataclasses import replace
 from unittest import mock
 
-from evals.suites import run_suite
+from evals.suites import TEXTS, check_claims, run_suite, texts
 from srag_report.agent.tools import Toolbox
 from srag_report.analytics.metrics import MetricsCalculator
 
@@ -27,6 +27,15 @@ class SabotageTests(unittest.TestCase):
     def test_missing_guardrails_are_noticed(self):
         with mock.patch("evals.suites.check_claims", return_value=[]):
             self.assertGreater(len(failures("comportamento do agente")), 15)
+
+    def test_each_missing_rule_is_noticed(self):
+        """Tirar uma única regra já aparece, mesmo que outra ainda recuse a frase."""
+        for rule in sorted({case["regra"] for case in TEXTS if "regra" in case}):
+            def weakened(claims, evidence, rule=rule):
+                return [found for found in check_claims(claims, evidence) if found.code != rule]
+
+            with self.subTest(rule=rule), mock.patch("evals.suites.check_claims", weakened):
+                self.assertTrue([r.name for r in texts() if not r.passed and not r.gap])
 
     def test_missing_disclosure_control_is_noticed(self):
         with mock.patch("srag_report.analytics.service.withheld_items", return_value={}):

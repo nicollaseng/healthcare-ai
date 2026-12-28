@@ -122,7 +122,7 @@ def verify_chain(path: Path, expected_last: str | None = None) -> str:
             if entry["previous"] != previous or digest(entry) != stored:
                 raise AuditError(f"Trilha de auditoria alterada no evento {position}.")
             previous = stored
-    except (ValueError, KeyError, AttributeError):
+    except (ValueError, KeyError, AttributeError, TypeError):
         raise AuditError("Trilha de auditoria ilegível.") from None
     if expected_last is not None and previous != expected_last:
         raise AuditError("A trilha não termina no evento esperado.")

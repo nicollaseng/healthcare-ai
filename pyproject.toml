@@ -15,7 +15,7 @@ llm = ["anthropic"]
 
 [tool.setuptools]
 packages = { find = { include = ["srag_report*"] } }
-package-data = { srag_report = ["ingestion/sources.json", "reporting/style.css"] }
+package-data = { srag_report = ["ingestion/sources.json", "reporting/style.css", "storage/schema.sql"] }
 
 [tool.setuptools.dynamic]
 version = { attr = "srag_report.__version__" }

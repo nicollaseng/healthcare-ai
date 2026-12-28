@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from contextlib import closing
+import weakref
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -50,12 +50,20 @@ class SragRepository:
 
     Devolve contagens exatas para uso interno. O controle de divulgação é
     aplicado na camada de análise, antes de qualquer saída.
+
+    A conexão fica aberta: uma ingestão simultânea troca o arquivo, e consultas em bancos
+    diferentes escapariam da retenção decidida para o primeiro.
     """
 
     def __init__(self, database: Path) -> None:
         if not database.exists():
             raise DatabaseNotReady("Banco agregado ausente. Execute: python3 -m srag_report ingest")
-        self._uri = f"{database.resolve().as_uri()}?mode=ro"
+        # Usada por uma thread de cada vez, mas o descarte do objeto pode ocorrer em outra.
+        uri = f"{database.resolve().as_uri()}?mode=ro"
+        self._connection = sqlite3.connect(uri, uri=True, check_same_thread=False)
+        weakref.finalize(self, self._connection.close)
+        self._connection.row_factory = sqlite3.Row
+        self._connection.set_authorizer(_authorize)
         self.metadata: dict[str, str] = {row["key"]: row["value"] for row in self._run("metadata")}
 
     @property
@@ -95,7 +103,4 @@ class SragRepository:
         return {row["period"]: row[column] for row in rows}
 
     def _run(self, name: str, **parameters: str) -> list[dict[str, Any]]:
-        with closing(sqlite3.connect(self._uri, uri=True)) as connection:
-            connection.row_factory = sqlite3.Row
-            connection.set_authorizer(_authorize)
-            return [dict(row) for row in connection.execute(QUERIES[name], parameters)]
+        return [dict(row) for row in self._connection.execute(QUERIES[name], parameters)]

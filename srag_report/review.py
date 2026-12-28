@@ -9,12 +9,13 @@ from __future__ import annotations
 import secrets
 from collections.abc import Collection
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from .governance.audit import AuditLog, digest, utc_now
 from .governance.disclosure import version_risks
 from .reporting.html import Release, render
-from .runs import Run, RunError, list_runs, save_state, write_private
+from .runs import Run, RunError, exclusive, list_runs, save_state, write_private
 
 CHECKLIST = {
     "valores": "Conferi os valores e os períodos com os cartões e os gráficos.",
@@ -44,14 +45,22 @@ def decide(
     O nome e a justificativa ficam só em ``review.json``. A auditoria e o relatório
     liberado levam apenas a referência.
     """
+    with exclusive(run.path.parent):  # terminal e interface não decidem ao mesmo tempo
+        return _decide(run, approve, reviewer, note, confirmed_claims, checklist, now or utc_now())
+
+
+def _decide(
+    run: Run, approve: bool, reviewer: str, note: str, confirmed_claims: Collection[int], checklist: Collection[str],
+    moment: datetime,
+) -> str:
     document = _undecided(run)
     if len(reviewer.strip()) < 3 or len(note.strip()) < MIN_NOTE:
         raise ReviewError(f"Informe o nome e uma justificativa com pelo menos {MIN_NOTE} caracteres.")
-    audit = AuditLog(run.file("audit.jsonl"))
+    audit = AuditLog(run.file("audit.jsonl"), lambda: moment)  # a data da decisão é a do evento auditado
     if approve:
         _require_approvable(run, audit, len(document["claims"]), confirmed_claims, checklist)
 
-    moment, reference = now or utc_now(), secrets.token_hex(16)
+    reference = secrets.token_hex(16)
     recorded = {
         "decision": "aprovado" if approve else "rejeitado", "review_ref": reference, "report_sha256": digest(document),
     }
@@ -86,6 +95,27 @@ def export(run: Run) -> None:
         raise ReviewError("A aprovação foi registrada, mas o arquivo não foi gravado. Repita com o comando export.") from None
 
 
+def check_files(run: Run) -> None:
+    """Confere os arquivos que as pessoas abrem, comparando com o relatório íntegro."""
+    document, status = run.document(), run.status
+    if status == "pendente" and not _matches(run.file("rascunho.html"), render(document)):
+        raise ReviewError("rascunho.html não corresponde ao relatório. O comando review grava o arquivo de novo.")
+    if status == "aprovado" and not _matches(run.file(RELEASED_FILE), released_page(run)):
+        raise ReviewError(f"{RELEASED_FILE} não corresponde ao que foi liberado. O comando export grava o arquivo de novo.")
+
+
+def _matches(path: Path, expected: str) -> bool:
+    return path.exists() and path.read_bytes() == expected.encode()
+
+
+def discard(run: Run) -> None:
+    """Tira da lista uma execução inconsistente, sem apagar nada. Não serve para as íntegras."""
+    with exclusive(run.path.parent):
+        if not run.file("state.json").exists() or run.status != "inconsistente":
+            raise ReviewError("Só execuções inconsistentes podem ser descartadas.")
+        run.path.rename(run.path.with_name(f"{run.id}.descartada"))
+
+
 def _undecided(run: Run) -> dict[str, Any]:
     """Relatório íntegro e ainda sem decisão; remove cópia liberada que não pertença a ele."""
     try:
@@ -113,7 +143,7 @@ def _require_approvable(
         status = other.status
         if status == "inconsistente":
             # Pode ter sido liberada antes: sem comparar as contagens, não dá para descartar o risco.
-            _block(run, audit, "versao_inconsistente", f"A execução {other.id} está inconsistente. Resolva-a antes.")
+            _block(run, audit, "versao_inconsistente", f"A execução {other.id} está inconsistente. Confira-a e use o comando discard.")
         if status == "aprovado" and version_risks(other.releases(), run.releases()):
             _block(
                 run, audit, "risco_entre_versoes",

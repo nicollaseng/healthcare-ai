@@ -6,12 +6,13 @@ import sqlite3
 import tempfile
 import traceback
 import unittest
+import urllib.error
 from datetime import date
 from pathlib import Path
 from unittest import mock
 
 from srag_report.ingestion import pipeline
-from srag_report.ingestion.download import IntegrityError
+from srag_report.ingestion.download import IntegrityError, download
 from srag_report.storage import repository as repository_module
 from srag_report.storage.repository import DatabaseNotReady, SragRepository
 
@@ -63,6 +64,14 @@ class AggregationTests(TemporaryDirectoryCase):
         self.assertNotIn(SENTINEL, str(caught.exception))
 
 
+class DuplicateTests(TemporaryDirectoryCase):
+    def test_invalid_version_does_not_discard_the_valid_one(self):
+        rows = [make_row(DAY, NU_NOTIFIC="1", DT_SIN_PRI=""), *(make_row(DAY, NU_NOTIFIC="1") for _ in range(2))]
+        manifest = synthetic_manifest(self.directory, {2024: rows})
+        result = pipeline.aggregate([(2024, self.directory / manifest.files[0].filename)], date(2025, 1, 1))
+        self.assertEqual((result.accepted[2024], result.exclusions[2024, pipeline.DUPLICATE]), (1, 1))
+
+
 class IntegrityTests(TemporaryDirectoryCase):
     def test_partial_file_is_never_ingested(self):
         manifest = synthetic_manifest(self.directory, {2024: list(typical_day(DAY))})
@@ -82,6 +91,45 @@ class IntegrityTests(TemporaryDirectoryCase):
         with mock.patch.object(pipeline.Aggregates, "census", side_effect=OSError), self.assertRaises(OSError):
             pipeline.ingest(manifest, self.directory, database, log=lambda _: None)
         self.assertEqual(database.read_bytes(), before)
+
+
+class DownloadTests(TemporaryDirectoryCase):
+    def setUp(self):
+        super().setUp()
+        self.source, = synthetic_manifest(self.directory, {2024: list(typical_day(DAY))}).files
+        self.target = self.directory / self.source.filename
+        self.content = self.target.read_bytes()
+        self.target.unlink()
+        self.partial = self.directory / f"{self.source.filename}.part"
+
+    def fetch(self, status=200, content=None):
+        response = mock.MagicMock(status=status)
+        response.__enter__.return_value = response
+        response.read = io.BytesIO(self.content if content is None else content).read
+        with mock.patch("urllib.request.urlopen", return_value=response) as opened:
+            download(self.source, self.directory, log=lambda _: None)
+        return opened
+
+    def test_corrupted_complete_part_does_not_block_forever(self):
+        self.partial.write_bytes(b"x" * self.source.bytes)
+        with self.assertRaises(IntegrityError):
+            self.fetch()
+        self.assertFalse(self.partial.exists())
+        self.fetch()
+        self.assertEqual(self.target.read_bytes(), self.content)
+
+    def test_incomplete_part_is_kept_and_resumed(self):
+        with self.assertRaises(IntegrityError):
+            self.fetch(content=self.content[:100])
+        self.assertEqual(self.partial.stat().st_size, 100)
+        opened = self.fetch(206, self.content[100:])
+        self.assertEqual(opened.call_args.args[0].headers["Range"], "bytes=100-")
+        self.assertEqual(self.target.read_bytes(), self.content)
+
+    def test_network_failure_says_what_to_do(self):
+        with mock.patch("urllib.request.urlopen", side_effect=urllib.error.URLError("x")), self.assertRaises(IntegrityError) as caught:
+            download(self.source, self.directory, log=lambda _: None)
+        self.assertIn("repita o comando", str(caught.exception))
 
 
 class PermissionTests(TemporaryDirectoryCase):

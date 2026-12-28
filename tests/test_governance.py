@@ -8,7 +8,7 @@ from pathlib import Path
 
 from srag_report.analytics.metrics import VALUE_LIMITS, MetricsCalculator
 from srag_report.governance.audit import EVENT_SCHEMAS, GENESIS, AuditError, AuditLog, read_events, verify_chain
-from srag_report.governance.privacy import OUTBOUND_SCHEMAS, PrivacyViolation, SealedPayload, seal
+from srag_report.governance.privacy import OUTBOUND_SCHEMAS, PrivacyViolation, SealedPayload, find_personal_data, seal
 from srag_report.governance.schema import SchemaViolation, array, nullable, one_of, record, text, validate
 
 from .synthetic import SENTINEL, build_repository, typical_day
@@ -94,7 +94,7 @@ class SchemaTests(unittest.TestCase):
 
 class OutboundTests(unittest.TestCase):
     news = {"items": [{"evidence_id": "news:n1", "title": "SRAG em alta", "summary": "Resumo",
-                                           "publisher": "Fonte", "published": "2026-12-23"}]}
+                                           "publisher": "Fonte", "published": "2026-12-23", "period": "recent"}]}
 
     def test_every_object_is_closed(self):
         def visit(schema):
@@ -121,6 +121,10 @@ class OutboundTests(unittest.TestCase):
         with self.assertRaises(PrivacyViolation) as caught:
             seal("news", tampered)
         self.assertNotIn(SENTINEL, str(caught.exception))
+
+    def test_document_number_at_the_end_of_a_sentence(self):
+        self.assertEqual(find_personal_data("Paciente 12345678901."), ["documento_sem_mascara"])
+        self.assertEqual(find_personal_data("Foram 12345678901.5"), [])
 
     def test_unknown_kind_and_forged_seal_are_blocked(self):
         with self.assertRaises(PrivacyViolation):
@@ -238,6 +242,12 @@ class AuditTests(unittest.TestCase):
         self.assertNotEqual(verify_chain(self.path), GENESIS)
         with self.assertRaises(AuditError):
             verify_chain(self.path, expected_last=anchor)
+
+    def test_unreadable_lines_are_reported(self):
+        for line in ("[1]", "1", "{", '"x"', "{}"):
+            self.path.write_text(line + "\n")
+            with self.subTest(line=line), self.assertRaises(AuditError):
+                verify_chain(self.path)
 
     def test_log_continues_existing_chain(self):
         self._write_three()

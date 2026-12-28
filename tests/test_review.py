@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest import mock
@@ -12,11 +13,11 @@ from srag_report import review, runs
 from srag_report.agent.reasoner import RuleReasoner
 from srag_report.config import Settings
 from srag_report.governance.audit import read_events
-from srag_report.review import CHECKLIST, ReviewError, decide, export, released_page
+from srag_report.review import CHECKLIST, ReviewError, check_files, decide, discard, export, released_page
 from srag_report.runs import Run, RunError, generate, list_runs
 
 from .support import feed, item, news_client
-from .synthetic import build_repository, make_row, typical_rows
+from .synthetic import REFERENCE, build_repository, make_row, typical_rows
 
 NOW = datetime(2026, 12, 27, 12, tzinfo=UTC)
 NAME, NOTE = "Pessoa Revisora Fictícia", "Conferido com os cartões e gráficos."
@@ -258,6 +259,72 @@ class IntegrityTests(ReviewCase):
         for value in ("../x", "", "20261227-120000-zzzzzz", "20261227-120000-abcdef/..", "/etc"):
             with self.subTest(value=value), self.assertRaises(RunError):
                 Run(self.settings.runs_dir, value)
+
+
+class OpenedFilesTests(ReviewCase):
+    """O que a pessoa abre e o que a comparação usa também são conferidos."""
+
+    def test_changed_pages_are_noticed_and_can_be_rebuilt(self):
+        check_files(self.run_)
+        self.run_.file("rascunho.html").write_text("outro")
+        with self.assertRaises(ReviewError):
+            check_files(self.run_)
+        self.approve()
+        check_files(self.run_)
+        page = self.run_.file("relatorio.html")
+        page.write_text(page.read_text().replace("Indisponível", "12,3%", 1))
+        with self.assertRaises(ReviewError):
+            check_files(self.run_)
+        export(self.run_)
+        check_files(self.run_)
+
+    def test_changed_counts_or_date_revoke_the_release(self):
+        for name, change in (("releases.json", lambda _: []), ("review.json", lambda r: r | {"decided_at": "2020-01-01T00:00:00+00:00"})):
+            self.restart()
+            self.approve()
+            path = self.run_.file(name)
+            path.write_text(json.dumps(change(json.loads(path.read_text()))))
+            with self.subTest(name=name):
+                self.assertEqual(self.run_.status, "inconsistente")
+                self.assert_not_released()
+
+    def test_database_replaced_during_the_run_is_not_mixed(self):
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        repository, _ = build_repository(directory)
+        before = repository.totals(REFERENCE, REFERENCE)
+        rows = typical_rows()
+        rows[2024] += [make_row(REFERENCE) for _ in range(30)]
+        build_repository(directory, rows)
+        self.assertEqual(repository.totals(REFERENCE, REFERENCE), before)
+
+
+class DiscardTests(ReviewCase):
+    def test_only_inconsistent_runs_can_leave_the_list(self):
+        with self.assertRaises(ReviewError):
+            discard(self.run_)
+        self.approve()
+        with self.assertRaises(ReviewError):
+            discard(self.run_)
+        self.run_.file("review.json").unlink()
+        newer = self.generate()
+        discard(self.run_)
+        self.assertEqual([run.id for run in list_runs(self.settings.runs_dir)], [newer.id])
+        kept = self.settings.runs_dir / f"{self.run_.id}.descartada"
+        self.assertTrue((kept / "audit.jsonl").exists())
+        self.approve(newer)
+
+    def test_simultaneous_decisions_record_only_one(self):
+        def attempt(decision):
+            try:
+                decision()
+            except ReviewError:
+                return False
+            return True
+
+        with ThreadPoolExecutor(4) as pool:
+            done = list(pool.map(attempt, [self.approve, self.reject] * 2))
+        self.assertEqual((sum(done), len(self.events("review_decided"))), (1, 1))
+        self.assertIn(self.run_.status, {"aprovado", "rejeitado"})
 
 
 class PermissionTests(ReviewCase):

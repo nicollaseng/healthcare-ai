@@ -89,7 +89,8 @@ OUTBOUND_SCHEMAS: dict[str, dict[str, Any]] = {
     # Vai só à chamada isolada, sem ferramentas, que escolhe IDs.
     "news": record(
         items=array(
-            record(evidence_id=EVIDENCE_ID, title=text(220), summary=text(320), publisher=text(80), published=DATE), 64
+            record(evidence_id=EVIDENCE_ID, title=text(220), summary=text(320), publisher=text(80), published=DATE,
+                   period=one_of("recent", "reference")), 64
         ),
     ),
     "error": record(
@@ -100,7 +101,7 @@ OUTBOUND_SCHEMAS: dict[str, dict[str, Any]] = {
 
 PERSONAL_PATTERNS = {
     "cpf": re.compile(r"(?<!\d)\d{3}\.\d{3}\.\d{3}-\d{2}(?!\d)"),
-    "documento_sem_mascara": re.compile(r"(?<![\d.])(?:\d{15}|\d{11})(?![\d.])"),
+    "documento_sem_mascara": re.compile(r"(?<![\d.])(?:\d{15}|\d{11})(?!\d|\.\d)"),
     "email": re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+"),
     "telefone": re.compile(r"\(\d{2}\)\s?9?\d{4}-?\d{4}"),
 }

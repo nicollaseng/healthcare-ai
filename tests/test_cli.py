@@ -44,6 +44,26 @@ class CliTests(ReviewCase):
         code, _ = self.cli("review", self.run_.id, answers=["n", *["s"] * (total - 1), NAME, NOTE])
         self.assertEqual((code, self.run_.status), (1, "pendente"))
 
+    def test_unclear_answer_is_asked_again(self):
+        """"sim" já rejeitou um relatório de forma definitiva."""
+        total = len(self.run_.document()["claims"]) + 5
+        answers = ["talvez", "sim", *["S"] * (total - 2), "", "sim", NAME, NOTE]
+        self.run_.file("rascunho.html").write_text("alterado")
+        code, output = self.cli("review", self.run_.id, answers=answers)
+        self.assertEqual((code, self.run_.status), (0, "aprovado"))
+        self.assertIn("Responda s ou n.", output)
+        self.assertNotEqual(self.run_.file("rascunho.html").read_text(), "alterado")
+
+    def test_verify_and_discard(self):
+        self.run_.file("rascunho.html").write_text("alterado")
+        self.assertEqual(self.cli("verify", self.run_.id)[0], 1)
+        self.assertEqual(self.cli("discard", self.run_.id, answers=["s"])[0], 1)
+        self.run_.file("releases.json").write_text("[]")
+        self.assertEqual(self.cli("discard", self.run_.id, answers=["n"])[0], 0)
+        self.assertEqual(self.run_.status, "inconsistente")
+        self.assertEqual(self.cli("discard", self.run_.id, answers=["s"])[0], 0)
+        self.assertEqual(self.cli("list")[1], "")
+
     def test_expected_errors(self):
         self.assertEqual(self.cli("export", self.run_.id)[0], 1)
         self.assertEqual(self.cli("verify", "../x"), (1, "Erro: Identificador de execução inválido.\n"))

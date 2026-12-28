@@ -107,7 +107,8 @@ class Toolbox:
         if self._calls >= self.max_calls:
             return self._deny(call, spec.name, "limite_excedido")
         self._calls += 1
-        arguments = [str(value) for value in call.arguments.values()]
+        # Ordem do catálogo: o modelo pode enviar as chaves em qualquer ordem.
+        arguments = [str(call.arguments[name]) for name in spec.parameters["properties"]]
         self.audit.record("tool_called", tool=spec.name, arguments=arguments)
         handler: Callable[..., tuple[SealedPayload, list[Evidence]]] = getattr(self, f"_{spec.name}")
         try:
@@ -183,7 +184,7 @@ class Toolbox:
         for item in result.items:
             content = {
                 "evidence_id": f"news:{item.id}", "title": item.title, "summary": item.summary,
-                "publisher": item.publisher, "published": item.published.isoformat(),
+                "publisher": item.publisher, "published": item.published.isoformat(), "period": period,
             }
             try:
                 seal("news", {"items": [content]})

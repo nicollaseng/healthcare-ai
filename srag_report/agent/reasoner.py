@@ -88,10 +88,12 @@ class RuleReasoner:
         return Draft({"claims": write_claims([json.loads(r.payload.content) for r in results if not r.failed])})
 
     def select_news(self, news: SealedPayload, allowed: tuple[str, ...]) -> list[str]:
-        """As mais recentes de cada período, que chegam na ordem da busca."""
+        """As mais recentes de cada período; se um tiver poucas, o outro completa a lista."""
         items = sorted(json.loads(news.content)["items"], key=lambda item: item["published"], reverse=True)
-        newest = [item["evidence_id"] for item in items]
-        return [*newest[: MAX_NEWS // 2], *newest[MAX_NEWS // 2 :][-(MAX_NEWS // 2) :]]
+        groups = [[i["evidence_id"] for i in items if i["period"] == period] for period in ("recent", "reference")]
+        chosen = [name for group in groups for name in group[: MAX_NEWS // 2]]
+        spare = [name for group in groups for name in group[MAX_NEWS // 2 :]]
+        return [*chosen, *spare][:MAX_NEWS]
 
 
 def write_claims(payloads: list[Any]) -> list[dict[str, Any]]:

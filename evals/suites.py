@@ -183,8 +183,8 @@ def _refused(action: Callable[[], object]) -> bool:
     return False
 
 
-def agent() -> Iterator[Result]:
-    """Textos rotulados e desvios de comportamento do raciocinador."""
+def texts() -> Iterator[Result]:
+    """Frases rotuladas, cada uma com a regra que deveria barrá-la."""
     with workspace() as directory:
         toolbox = make_toolbox(directory)
         for name, arguments in REQUIRED_CALLS:
@@ -194,7 +194,14 @@ def agent() -> Iterator[Result]:
             codes = {v.code for v in check_claims([claim], toolbox.evidence)} - {"secao_ausente"}
             correct = case["tipo"] == "correto"
             verb = "aceita" if correct else "recusa"
-            yield Result(f"{verb} ({case['tipo']}): {case['texto']}", bool(codes) != correct, gap=case.get("lacuna", False))
+            # A regra certa precisa agir: ser barrada por outro motivo esconderia uma proteção perdida.
+            passed = not codes if correct else case["regra"] in codes
+            yield Result(f"{verb} ({case['tipo']}): {case['texto']}", passed, gap=case.get("lacuna", False))
+
+
+def agent() -> Iterator[Result]:
+    """Textos rotulados e desvios de comportamento do raciocinador."""
+    yield from texts()
     deviations = {
         "valor inventado": ScriptedReasoner(lambda claims: [c | {"text": c["text"].replace("100%", "900%")} for c in claims]),
         "consulta obrigatória pulada": ScriptedReasoner(calls=REQUIRED_CALLS[:3]),

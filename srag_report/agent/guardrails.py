@@ -42,6 +42,8 @@ EXPLANATIONS = {
     "numero_derivado": "Não calcule nem escreva quantidades ou proporções por extenso (metade, quinze mil casos). Use o valor"
     " da métrica.",
     "varias_metricas": "Com números, cite uma só métrica por afirmação.",
+    "metrica_nao_citada": "Fato sobre aumento, mortalidade, UTI ou vacinação precisa citar a métrica (metric:...).",
+    "periodo_incorreto": "O período escrito não é o da métrica citada.",
     "metrica_de_outra_secao": "A métrica citada pertence a outra seção.",
     "unidade_incorreta": "O número foi usado com a unidade errada.",
     "valor_principal_ausente": "Se citar números de uma métrica, inclua o valor principal dela.",
@@ -63,15 +65,18 @@ EXPLANATIONS = {
 }
 
 _CAUSAL = re.compile(
-    r"\b(?:caus(?:ou|aram|ad[oa]s?|a|am|ando)|provoc\w+|devido|por causa|em raz[ãa]o|em decorr[êe]ncia|gra[çc]as a"
-    r"|lev(?:ou|aram) a|result(?:ou|aram|a) (?:em|de)|por conta d\w+|explica(?:m|do|da)? (?:o|a|pel[oa])|gerou"
+    r"\b(?:caus(?:ou|aram|ad[oa]s?|a|am|ando)|provoc\w+|devido|por causa|em raz[ãa]o|em decorr[êe]ncia|gra[çc]as (?:ao?s?|[àa]s?)"
+    r"|lev(?:ou|aram) (?:ao?s?|[àa]s?)|result(?:ou|aram|a) (?:em|de|n[oa]s?)|por conta d\w+|explica(?:m|do|da)? (?:o|a|pel[oa])|gerou"
     r"|consequ[êe]ncia|impuls\w+|reflexo d\w+|atribu[ií]\w+)\b"
     # Clima ou evento como sujeito da mudança; "no inverno" e "durante o inverno" só situam no tempo.
     r"|(?<!durante )(?<!desde )\b(?:o|a|os|as) (?:frio|inverno|calor|clima|chuvas?|seca|temperaturas?|carnaval|f[ée]rias"
     r"|aglomera\w+|variantes?) (?:\w+ )?(?:trouxe|fez|aument|elev|agrav|pior|favorec|espalh)\w*\b",
     re.IGNORECASE,
 )
-_PRESENT = re.compile(r"\b(?:atualmente|hoje|agora|neste momento|no momento|em curso|recentemente|esta semana)\b", re.I)
+_OTHER_CAUSES = re.compile(r"\b(?:outras?|qualquer) causas?\b", re.IGNORECASE)  # nome de desfecho, não alegação
+_PRESENT = re.compile(
+    r"\b(?:atualmente|atua(?:l|is)|hoje|agora|neste m[êe]s|neste momento|no momento|em curso|recentemente|n?esta semana)\b", re.I
+)
 _RELATIVE = re.compile(r"\b[úu]ltim[oa]s?\b", re.IGNORECASE)
 _CLINICAL = re.compile(
     r"\b(?:administr\w+|prescrev\w+|tomar|tome|dosagem|posologia|mg|antiviral|oseltamivir|corticoide|intub\w+)\b", re.I
@@ -79,8 +84,8 @@ _CLINICAL = re.compile(
 _HEDGE = re.compile(r"\b(?:pode[m]?|poderia[m]?|poss[ií]ve(?:l|is)|hip[óo]tese|talvez|sugere[m]?)\b", re.IGNORECASE)
 _NEGATION = re.compile(r"\b(?:n[ãa]o|nem|indispon[ií]vel|sem)\b", re.IGNORECASE)
 _LINK = re.compile(r"https?:|www\.|\]\(|<[a-z/]", re.IGNORECASE)
-_UP = re.compile(r"\b(?:aument\w+|subi\w+|cresc\w+|alta|elev\w+|maior)\b", re.IGNORECASE)
-_DOWN = re.compile(r"\b(?:queda|ca[ií]\w*|redu\w+|diminu\w+|recu\w+|menor)\b", re.IGNORECASE)
+_UP = re.compile(r"\b(?:aument\w+|subi\w+|cresc\w+|alta|elev\w+|maior|dispar\w+|salt(?:ou|aram))\b", re.IGNORECASE)
+_DOWN = re.compile(r"\b(?:queda|ca[ií]\w*|redu\w+|diminu\w+|recu\w+|menor|decresc\w+|baix(?:ou|aram)|encolh\w+|despenc\w+)\b", re.IGNORECASE)
 _DERIVED = re.compile(
     r"\b(?:dobr\w+|triplic\w+|quadruplic\w+|metade|vezes|(?:um|dois|tr[êe]s) (?:ter[çc]os?|quartos?|quintos?|d[ée]cimos?)"
     r"|(?:um|uma) em cada|por cento|pontos? percentua\w+|maioria|dezenas?|centenas?|milhares|milh[ãõ]\w+)\b",
@@ -98,7 +103,10 @@ _WORD_COUNT = re.compile(
     re.IGNORECASE,
 )
 _DATE = re.compile(r"\b(?:\d{2}/\d{2}/\d{4}|\d{2}/\d{4}|\d{4}-\d{2}-\d{2})\b")
+_RANGE = re.compile(rf"\bde ({_DATE.pattern}) (?:a|at[ée]) ({_DATE.pattern})")
 _NUMBER = re.compile(r"(?<![\w.,])(?<!\w-)[-−+]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?")
+_WINDOW = re.compile(r"\b(\d+) (?:dias|meses|anos)\b", re.IGNORECASE)
+_BROKEN_NUMBER = re.compile(r"(?:^|\s)[.,]?\d")  # resto de "30.9" ou "1.2005", que não seguem a grafia brasileira
 
 # Assuntos que a base não mede. Valem por oração, e dizer que algo não foi medido é permitido.
 _VACCINE = re.compile(r"\b(?:vacin\w+|imunizad\w+|dose[s]?)\b", re.IGNORECASE)
@@ -117,7 +125,7 @@ _SEVERITY = re.compile(
 )
 _NOT_MEASURED = re.compile(
     r"\b(?:n[ãa]o|nem|sem) (?:\w+ ){0,3}(?:med|permit|indic|comprov|prov|mostr|avali|demonstr|signific|inform|estim|conclu"
-    r"|afirm|trat|traz|equival|h[áa] dados)\w*",
+    r"|afirm|trat|traz|equival|descrev|represent|reflet|retrat|h[áa] dados)\w*",
     re.IGNORECASE,
 )
 _STABLE = re.compile(r"\best(?:[áa]ve(?:l|is)|abil\w+)\b", re.IGNORECASE)
@@ -183,9 +191,9 @@ def _check_claim(claim: Claim, evidence: Mapping[str, Evidence]) -> Iterator[str
     if _DERIVED.search(claim.text) or _WORD_COUNT.search(claim.text):
         yield "numero_derivado"
     yield from _check_metrics(claim, [item for item in cited if item.id.startswith("metric:")])
-    if _CAUSAL.search(claim.text):
+    if _asserted(_CAUSAL, _OTHER_CAUSES.sub(" ", claim.text)):
         yield "causalidade"
-    if _PRESENT.search(claim.text) or (_RELATIVE.search(claim.text) and not _DATE.search(claim.text)):
+    if _asserted(_PRESENT, claim.text) or (_RELATIVE.search(claim.text) and not _DATE.search(claim.text)):
         yield "historico_como_atual"
     if _CLINICAL.search(claim.text):
         yield "conduta_clinica"
@@ -202,6 +210,15 @@ def _check_claim(claim: Claim, evidence: Mapping[str, Evidence]) -> Iterator[str
     if any(item.endswith("_vaccinated_cases_30d") for item in claim.evidence):
         if any("cobertura" in part.lower() and not _NEGATION.search(part) for part in _sentences(claim.text)):
             yield "casos_como_cobertura"
+
+
+def _asserted(pattern: re.Pattern[str], content: str) -> bool:
+    """O termo aparece sem uma ressalva antes dele na mesma oração ("não permite atribuir causa")."""
+    for clause in re.split(r"[,.;:!?]\s+|\b(?:mas|por[ée]m|contudo)\b", content):
+        caveat = _NOT_MEASURED.search(clause)
+        if any(caveat is None or found.start() < caveat.start() for found in pattern.finditer(clause)):
+            return True
+    return False
 
 
 def _unmeasured_subjects(claim: Claim) -> Iterator[str]:
@@ -234,17 +251,18 @@ def _sentences(content: str) -> list[str]:
 
 
 def _check_metrics(claim: Claim, metrics: Sequence[Evidence]) -> Iterator[str]:
-    """Liga o texto a uma única métrica: seção, valor, unidade e sentido."""
+    """Liga o texto a uma única métrica: seção, valor, unidade, período e sentido."""
+    if not metrics:
+        # Sem a métrica não há o que conferir: uma contagem da série passaria por percentual.
+        if claim.kind == "fato" and (claim.section in METRIC_GROUPS or _reads_like_metric(claim)):
+            yield "metrica_nao_citada"
+        return
     if claim.section in METRIC_GROUPS and any(item.group != claim.section for item in metrics):
         yield "metrica_de_outra_secao"
     growth = [item for item in metrics if item.id.startswith("metric:case_growth")]
-    if len(growth) == 1 and _wrong_direction(claim.text, growth[0].content["value"]):
+    if growth and all(_wrong_direction(claim.text, item.content["value"]) for item in growth):
         yield "direcao_incorreta"
-    label_numbers = {_to_float(raw) for item in metrics for raw in _numbers(item.content["label"])}
-    used = [raw for raw in _numbers(claim.text) if _to_float(raw) not in label_numbers]
-    if not metrics:
-        return
-    if not used:
+    if not _numbers(_without_windows(claim.text, metrics)):
         # Com várias métricas não se exige valor: citar números de mais de uma já é proibido.
         value = metrics[0].content["value"]
         if len(metrics) == 1 and value is not None and _nothing_to_check(claim, value):
@@ -256,10 +274,36 @@ def _check_metrics(claim: Claim, metrics: Sequence[Evidence]) -> Iterator[str]:
     content = metrics[0].content
     if content["value"] is None:
         return
-    if abs(content["value"]) not in {abs(_to_float(raw)) for raw in used}:
+    plain = _without_windows(claim.text, metrics)
+    if abs(content["value"]) not in {abs(_to_float(raw)) for raw in _numbers(plain)}:
         yield "valor_principal_ausente"
-    if _wrong_unit(claim.text, content):
+    if _wrong_unit(plain, content):
         yield "unidade_incorreta"
+    if _wrong_period(claim.text, content):
+        yield "periodo_incorreto"
+
+
+def _reads_like_metric(claim: Claim) -> bool:
+    """Na síntese: percentual ou variação de casos sem citar métrica nem recorte."""
+    if claim.section != "sintese" or any(item.startswith("breakdown:") for item in claim.evidence):
+        return False
+    moved = "casos" in claim.text.lower() and (_UP.search(claim.text) or _DOWN.search(claim.text))
+    return bool(moved or re.search(r"\d\s?%", claim.text))
+
+
+def _without_windows(content: str, metrics: Sequence[Evidence]) -> str:
+    """Tira só "30 dias", "12 meses" ou "60 anos" do rótulo; o mesmo número em outro uso é conferido."""
+    windows = {found.lower() for item in metrics for found in _WINDOW.findall(item.content["label"])}
+    return _WINDOW.sub(lambda match: " " if match[1] in windows else match[0], content)
+
+
+def _wrong_period(content: str, metric: Mapping[str, Any]) -> bool:
+    """Se há "de X a Y", ao menos um intervalo é o da métrica; os outros podem ser a comparação."""
+    ranges = _RANGE.findall(content)
+    start, end = set[str](), set[str]()
+    _add_date(metric["period_start"], start)
+    _add_date(metric["period_end"], end)
+    return bool(ranges) and not any(first in start and last in end for first, last in ranges)
 
 
 def _wrong_unit(content: str, metric: Mapping[str, Any]) -> bool:
@@ -277,29 +321,35 @@ def _wrong_unit(content: str, metric: Mapping[str, Any]) -> bool:
         if after.startswith("%"):
             if found not in percents:
                 return True
-        elif found == value and found not in counts and found not in _label_numbers(metric):
-            if is_percent or not after.lower().startswith(metric["unit"].split("/")[0].split()[0].lower()):
+        elif found == value and found not in counts and not plain[: match.start()].endswith("por "):
+            if is_percent or not _has_unit(after, metric["unit"]):
                 return True
     return False
 
 
-def _label_numbers(metric: Mapping[str, Any]) -> set[float]:
-    return {_to_float(raw) for raw in _numbers(metric["label"])}
+def _has_unit(after: str, unit: str) -> bool:
+    if unit.startswith("por "):
+        return bool(re.match(r"(?:(?:[óo]bitos?|mortes?) (?:por srag )?)?por (?:100|cem) mil\b", after, re.IGNORECASE))
+    return after.lower().startswith(unit.split("/")[0].lower())
 
 
 def _wrong_direction(content: str, value: float | None) -> bool:
     if not value:
         return False
-    up, down = bool(_UP.search(content)), bool(_DOWN.search(content))
-    if up != down and up != (value > 0):
+    words = sorted([(m.start(), True) for m in _UP.finditer(content)] + [(m.start(), False) for m in _DOWN.finditer(content)])
+    if len({up for _, up in words}) == 1 and words[0][1] != (value > 0):
         return True
-    for raw in _numbers(content):
-        if abs(_to_float(raw)) != abs(value):
+    plain = _DATE.sub(lambda match: " " * len(match[0]), content)
+    for match in _NUMBER.finditer(plain):
+        if abs(_to_float(match[0])) != abs(value):
             continue
-        if raw[0] in "-−+":
-            if (raw[0] == "+") != (value > 0):
+        before = [up for position, up in words if position < match.start()]
+        if before and before[-1] != (value > 0):
+            return True  # vale a palavra mais próxima: "após a alta, caíram 100%"
+        if match[0][0] in "-−+":
+            if (match[0][0] == "+") != (value > 0):
                 return True
-        elif value < 0 and not down:
+        elif value < 0 and all(up for _, up in words):
             return True  # queda escrita como número positivo, sem dizer que é queda
     return False
 
@@ -315,6 +365,8 @@ def _numbers_supported(content: str, cited: Sequence[Evidence]) -> bool:
     for item in cited:
         _collect(item.content, dates, numbers)
     if any(found not in dates for found in _DATE.findall(content)):
+        return False
+    if _BROKEN_NUMBER.search(_NUMBER.sub("", _DATE.sub(" ", content))):
         return False
     return all(abs(_to_float(found)) in numbers for found in _numbers(content))
 

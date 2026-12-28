@@ -45,6 +45,7 @@ def build_document(run_id: str, toolbox: Toolbox, outcome: Outcome, created: dat
             "mode": outcome.mode,
             "model": outcome.model,
             "fallback_reason": outcome.fallback_reason,
+            "news_fallback": outcome.news_fallback,
             "prompts_sha256": PROMPTS_SHA256,
             "code_version": __version__,
         },

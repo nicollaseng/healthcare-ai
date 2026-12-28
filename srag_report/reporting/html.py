@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from ..formatting import day, month, number
+from ..governance.disclosure import WITHHELD_REASON
 from ..news.client import is_citable
 from .charts import BARS, LINE, PARTIAL, daily_chart, monthly_chart
 
@@ -52,7 +53,7 @@ class Release:
     reference: str
 
 
-def render(document: dict[str, Any], release: Release | None = None, appendix: str = "") -> str:
+def render(document: dict[str, Any], release: Release | None = None, appendix: str = "", rejected: bool = False) -> str:
     """Página completa. Sem ``release``, sai marcada como rascunho.
 
     ``appendix`` é HTML do próprio projeto, usado pela interface para o formulário de revisão.
@@ -61,8 +62,8 @@ def render(document: dict[str, Any], release: Release | None = None, appendix: s
     body = "".join((
         "<h1>SRAG no Brasil: severidade e avanço dos casos</h1>",
         f'<p class="muted">Síndrome respiratória aguda grave. Dados nacionais do SIVEP-Gripe até {reference}.'
-        f' Gerado em {day(document["created_at"][:10])}.</p>',
-        _status(release),
+        f' Gerado em {day(document["created_at"][:10])} (UTC).</p>',
+        _status(release, rejected),
         f'<div class="banner history"><p><strong>Dados históricos.</strong> O caso mais recente tem sintomas em'
         f" {reference}, {number(document['days_since_reference'])} dias antes da geração deste relatório."
         " Não use estes números como situação atual.</p></div>",
@@ -88,7 +89,9 @@ def page(title: str, body: str) -> str:
     )
 
 
-def _status(release: Release | None) -> str:
+def _status(release: Release | None, rejected: bool) -> str:
+    if rejected:
+        return '<div class="banner draft"><p><strong>Rejeitado na revisão.</strong> Não use este relatório.</p></div>'
     if release is None:
         return '<div class="banner draft"><p><strong>Rascunho não liberado.</strong> Aguarda revisão humana.</p></div>'
     return (
@@ -122,7 +125,8 @@ def _card(metric: dict[str, Any], brief: bool = False) -> str:
     period = f"{day(metric['period_start'])} a {day(metric['period_end'])}"
     head = f"<b>{escape(metric['label'])}</b>{value}<small>{period}</small>"
     if brief:
-        note = metric["caveats"][0] if metric["value"] is None else ""
+        caveats = metric["caveats"]
+        note = "" if metric["value"] is not None else WITHHELD_REASON if WITHHELD_REASON in caveats else caveats[0]
         return f'<div class="card">{head}{f"<small>{escape(note)}</small>" if note else ""}</div>'
     return (
         f'<div class="card" id="{escape(metric["id"])}">{head}<span class="tag">{STATUS[metric["status"]]}</span>'
@@ -279,6 +283,8 @@ def _trace(document: dict[str, Any]) -> str:
     agent = document["agent"]
     writer = f"modelo {agent['model']}" if agent["mode"] == "llm" else "regras fixas, sem modelo de linguagem"
     reserve = " O modelo falhou ou teve o texto reprovado, e as regras assumiram." if agent["fallback_reason"] else ""
+    if agent.get("news_fallback"):
+        reserve += " A seleção de notícias pelo modelo falhou e também foi feita por regras."
     return (
         "<h2>Rastreabilidade</h2><ul>"
         f"<li>Execução: <code>{escape(document['run_id'])}</code>, versão {escape(agent['code_version'])}</li>"

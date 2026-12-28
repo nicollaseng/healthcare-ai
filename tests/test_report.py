@@ -1,5 +1,6 @@
 """Relatório: conteúdo obrigatório, dados históricos, itens retidos, gráficos e escape."""
 
+import json
 import re
 import tempfile
 import unittest
@@ -9,6 +10,7 @@ from pathlib import Path
 
 from srag_report.agent.orchestrator import Orchestrator
 from srag_report.agent.reasoner import RuleReasoner
+from srag_report.governance.disclosure import WITHHELD_REASON
 from srag_report.reporting.charts import daily_chart, monthly_chart, nice_ticks
 from srag_report.reporting.document import build_document
 from srag_report.reporting.html import Release, render
@@ -62,6 +64,17 @@ class ContentTests(unittest.TestCase):
     def test_age_bands_follow_age(self):
         table = self.html.split("<h3>Faixa etária</h3>")[1].split("</table>")[0]
         self.assertEqual(re.findall(r"<tr><td>([^<]+)", table), ["0 a 1", "2 a 4", "15 a 49", "65 ou mais"])
+
+    def test_withheld_headline_and_news_fallback_are_explained(self):
+        document = json.loads(json.dumps(self.document))
+        metric = next(m for m in document["metrics"] if m["id"] == "mortality_12m")
+        metric["value"] = None
+        metric["caveats"].append(WITHHELD_REASON)
+        document["agent"]["news_fallback"] = True
+        page = render(document)
+        self.assertIn(WITHHELD_REASON, page.split("<h2>Aumento de casos</h2>")[0])
+        self.assertIn("seleção de notícias pelo modelo falhou", page)
+        self.assertNotIn("seleção de notícias pelo modelo falhou", self.html)
 
     def test_page_is_self_contained(self):
         for forbidden in ("<script", "<img", "<link", "url(", "@import", "http://e"):

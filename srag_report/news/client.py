@@ -220,6 +220,6 @@ def _entries(content: bytes) -> list[ElementTree.Element]:
 def _published(entry: ElementTree.Element) -> date | None:
     try:
         moment: datetime = parsedate_to_datetime(entry.findtext("pubDate") or "")
-    except ValueError:
+        return moment.astimezone(UTC).date() if moment.tzinfo else moment.date()
+    except (ValueError, OverflowError):  # perto do ano 9999, a conversão para UTC estoura
         return None
-    return moment.astimezone(UTC).date() if moment.tzinfo else moment.date()

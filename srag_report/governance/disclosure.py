@@ -149,9 +149,37 @@ def reconstruction_risks(releases: Iterable[Release]) -> list[str]:
 
 
 def version_risks(previous: Iterable[Release], current: Iterable[Release]) -> list[str]:
-    """Somas que mudaram de 1 a 4 entre duas versões: a diferença isola poucas pessoas."""
-    before, after = derivable_counts(previous), derivable_counts(current)
-    return [_describe(key) for key in sorted(before.keys() & after.keys()) if is_small(after[key] - before[key])]
+    """Grupos pequenos que só aparecem ao juntar duas versões.
+
+    São três caminhos: a mesma soma mudou de 1 a 4; períodos diferentes se completam; ou
+    categorias agrupadas em uma versão foram separadas na outra.
+    """
+    old, new = list(previous), list(current)
+    before, after = derivable_counts(old), derivable_counts(new)
+    risks = {key for key in before.keys() & after.keys() if is_small(after[key] - before[key])}
+    # Onde as versões discordam vale a mais nova: o acréscimo já foi conferido acima.
+    known = {(item.measure, item.start, item.end) for item in new}
+    joined = derivable_counts([*new, *(item for item in old if (item.measure, item.start, item.end) not in known)])
+    risks |= {key for key, count in joined.items() if key not in before and key not in after and is_sensitive(key[0], count)}
+    return [_describe(key) for key in sorted(risks)] + _regrouped(old, new)
+
+
+def _regrouped(old: Sequence[Release], new: Sequence[Release]) -> list[str]:
+    """Categorias trocadas entre versões, comparadas como um bloco com "Demais"."""
+    blocks: dict[tuple[str, date, date], list[dict[str, int]]] = defaultdict(lambda: [{}, {}])
+    for side, items in enumerate((old, new)):
+        for item in items:
+            measure, separator, category = item.measure.partition(":")
+            if separator:
+                blocks[measure, item.start, item.end][side][category] = item.count
+    risks = []
+    for key, (before, after) in blocks.items():
+        if before and after and before.keys() != after.keys():
+            stable = (before.keys() & after.keys()) - {OTHER_CATEGORIES}
+            change = sum(n for c, n in after.items() if c not in stable) - sum(n for c, n in before.items() if c not in stable)
+            if is_small(change):
+                risks.append(_describe(key))
+    return risks
 
 
 def _describe(key: tuple[str, date, date]) -> str:
@@ -184,10 +212,13 @@ def merge_small_categories(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, 
     """
 
     def unsafe(row: Mapping[str, Any]) -> bool:
-        # Zero óbito é aceito aqui porque a categoria tem ao menos 20 desfechos e o total de
-        # óbitos já passou pelo controle. Categoria com poucos desfechos é sempre agrupada.
-        parts = (row["cases"], row["deaths"], row["closed"] - row["deaths"], row["cases"] - row["closed"])
-        return row["closed"] < MIN_DENOMINATOR or any(is_small(part) for part in parts)
+        # Nenhum óbito, ou só óbitos, é agrupado como de 1 a 4: do contrário, o agrupamento diria qual dos dois é.
+        outcomes = (row["deaths"], row["closed"] - row["deaths"])
+        return (
+            row["closed"] < MIN_DENOMINATOR
+            or any(is_sensitive("deaths", part) for part in outcomes)
+            or any(is_small(part) for part in (row["cases"], row["cases"] - row["closed"]))
+        )
 
     kept = sorted((dict(row) for row in rows), key=lambda row: (-row["cases"], row["category"]))
     merged: dict[str, Any] | None = None

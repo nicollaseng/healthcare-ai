@@ -7,10 +7,12 @@ import threading
 import unittest
 import urllib.parse
 from html.parser import HTMLParser
+from unittest import mock
 
 from srag_report.agent.reasoner import RuleReasoner
 from srag_report.review import CHECKLIST
 from srag_report.runs import generate
+from srag_report.storage.repository import DatabaseNotReady
 from srag_report.web.server import HOST, MAX_BODY, ReviewServer
 
 from .support import feed, item, news_client
@@ -75,6 +77,12 @@ class FlowTests(WebCase):
         self.assertNotIn(NAME, released)
         self.assertIn(NAME, self.request("GET", self.page)[1])
 
+    def test_missing_database_says_what_to_do(self):
+        with mock.patch.object(self.server, "generate", side_effect=DatabaseNotReady("Execute: ingest")):
+            response, content = self.post("/execucoes", {"token": self.server.token})
+        self.assertEqual(response.status, 409)
+        self.assertIn("ingest", content)
+
     def test_incomplete_approval_is_refused(self):
         response, content = self.post(f"{self.page}/decisao", self.approval(leitura=[0]))
         self.assertEqual((response.status, self.run_.status), (409, "pendente"))
@@ -84,6 +92,9 @@ class FlowTests(WebCase):
     def test_rejected_and_inconsistent_runs(self):
         self.post(f"{self.page}/decisao", self.approval(decisao="rejeitar"))
         self.assertIn("Rejeitado", self.request("GET", "/")[1])
+        page = self.request("GET", self.page)[1]
+        self.assertIn("Rejeitado na revisão", page)
+        self.assertNotIn("Aguarda revisão humana", page)
         self.assertEqual(self.request("GET", f"{self.page}/relatorio.html")[0].status, 409)
         self.run_.file("review.json").unlink()
         self.assertIn("Inconsistente", self.request("GET", "/")[1])

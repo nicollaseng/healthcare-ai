@@ -18,6 +18,7 @@ from pathlib import Path
 from ..reporting.html import render
 from ..review import ReviewError, decide, released_page
 from ..runs import Run, RunError, list_runs
+from ..storage.repository import DatabaseNotReady
 from . import pages
 
 HOST = "127.0.0.1"
@@ -69,7 +70,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._message(403, "Acesso recusado", "Use o endereço local mostrado no terminal.")
         try:
             action()
-        except (RunError, ReviewError) as error:
+        except (RunError, ReviewError, DatabaseNotReady) as error:
             self._message(409, "Não foi possível concluir", str(error))
         except Exception as error:
             self._message(500, "Erro inesperado", f"Tipo: {type(error).__name__}.")
@@ -91,7 +92,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._page(200, render(document, appendix=pages.review_form(run.id, document, self.server.token)))
         if review["decision"] == "aprovado":
             return self._page(200, released_page(run, pages.decided(run.id, review)))
-        self._page(200, render(document, appendix=pages.decided(run.id, review)))
+        self._page(200, render(document, appendix=pages.decided(run.id, review), rejected=True))
 
     def _post(self) -> None:
         form = self._form()

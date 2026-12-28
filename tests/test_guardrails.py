@@ -54,6 +54,67 @@ class GuardrailCase(unittest.TestCase):
         self.assertIn(code, self.codes(text, *evidence, **options), text)
 
 
+class ReviewFindingsTests(GuardrailCase):
+    """Casos achados em revisão: valor igual ao número do rótulo, citação trocada e vocabulário."""
+
+    def with_value(self, identifier, value):
+        original = self.evidence[identifier]
+        return self.evidence | {identifier: replace(original, content=original.content | {"value": value})}
+
+    def test_every_possible_value_yields_accepted_fixed_sentences(self):
+        """Um valor como 30,0% em "30 dias" já impediu o relatório inteiro."""
+        profile = self.evidence["profile:base"].content
+        ranges = {GROWTH: range(-1000, 4000, 7), FATALITY: range(0, 1001), MORTALITY: range(0, 1301), ICU: range(0, 1001),
+                  COVERAGE: range(0, 1201)}
+        special = {GROWTH: (-1000, -300, -70, 0, 70, 300, 520, 3000)}
+        for identifier, values in ranges.items():
+            for tenths in (*values, *special.get(identifier, ())):
+                evidence = self.with_value(identifier, tenths / 10)
+                claims = write_claims([profile, [evidence[identifier].content]])
+                found = check_claims([Claim(c["section"], c["kind"], c["text"], tuple(c["evidence"])) for c in claims], evidence)
+                codes = {v.code for v in found if v.claim is not None}
+                self.assertEqual(codes, set(), (identifier, tenths / 10))
+
+    def test_number_of_the_label_is_not_a_free_pass(self):
+        for text in (f"Os casos subiram 30% {PERIOD}.", f"Os casos subiram 30.9% {PERIOD}.", f"Os casos subiram 100.0% {PERIOD}."):
+            self.assertTrue(self.codes(text, GROWTH), text)
+        self.assertTrue(self.codes("Em 30 dias, a letalidade foi de 30%.", FATALITY, section="mortalidade"))
+        self.assert_accepted("Em 30 dias, os casos subiram 100%.", GROWTH)
+
+    def test_metric_cannot_be_dodged_by_citing_something_else(self):
+        series = "series:monthly_12m"
+        self.assert_rejected("metrica_nao_citada", "Os casos caíram no período.", series)
+        self.assert_rejected("metrica_nao_citada", "A letalidade foi alta.", "quality:base", section="mortalidade")
+        self.assert_rejected("metrica_nao_citada", "Os casos caíram no período.", "profile:base", section="sintese")
+        count = next(point["cases"] for point in self.evidence[series].content["points"])
+        self.assert_rejected("metrica_nao_citada", f"A letalidade foi de {count}%.", series, section="sintese")
+        self.assert_rejected("direcao_incorreta", "Os casos caíram no período.", GROWTH, "metric:case_growth_year")
+
+    def test_direction_period_and_time(self):
+        before = "de 30/10/2024 a 28/11/2024"
+        for code, text in (
+            ("direcao_incorreta", f"Os casos decresceram 100% {PERIOD}."),
+            ("direcao_incorreta", f"Após a alta anterior, os casos caíram 100% {PERIOD}."),
+            ("periodo_incorreto", f"Os casos subiram 100% {before}."),
+            ("causalidade", f"Os casos subiram 100% {PERIOD} graças ao inverno."),
+            ("causalidade", f"O frio levou ao aumento de 100% dos casos {PERIOD}."),
+            ("historico_como_atual", "Neste mês, os casos subiram 100%."),
+            ("historico_como_atual", "O aumento atual é de 100%."),
+            ("causalidade", f"Os casos subiram 100% {PERIOD} por causa do frio, o que não indica gravidade."),
+        ):
+            self.assert_rejected(code, text, GROWTH)
+
+    def test_natural_correct_sentences_pass(self):
+        before = "de 30/10/2024 a 28/11/2024"
+        self.assert_accepted(f"Após queda no período anterior, os casos subiram 100% {PERIOD}.", GROWTH)
+        self.assert_accepted(f"Os casos subiram 100% {PERIOD}, em relação ao período de {before}.", GROWTH)
+        self.assert_accepted("A base não permite atribuir causa a essa variação.", GROWTH)
+        self.assert_accepted("Os dados não descrevem a situação atual.", "profile:base", section="limitacoes")
+        self.assert_accepted("O denominador inclui óbito por outra causa.", FATALITY, section="mortalidade")
+        self.assert_accepted("A mortalidade foi de 0,6 óbitos por 100 mil hab. até 28/12/2024.", MORTALITY, section="mortalidade")
+        self.assert_rejected("unidade_incorreta", "Foram 0,6 óbitos por dia.", MORTALITY, section="mortalidade")
+
+
 class CorrectTextTests(GuardrailCase):
     def test_faithful_sentences_pass(self):
         self.assert_accepted(f"Os casos aumentaram 100% {PERIOD}.", "metric:case_growth_30d")

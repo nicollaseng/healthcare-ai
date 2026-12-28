@@ -125,11 +125,11 @@ def _process(row: dict[str, str], year: int, snapshot: date, seen: set[str], res
     if identifier and identifier in seen:
         result.exclusions[year, DUPLICATE] += 1
         return
-    seen.add(identifier)
     cleaned = clean_row(row, year, snapshot)
     if cleaned.record is None:
         result.exclusions[year, cleaned.exclusion or "desconhecido"] += 1
         return
+    seen.add(identifier)  # só depois de aceita: uma versão inválida não descarta a válida
     result.accepted[year] += 1
     result.issues.update((year, issue) for issue in cleaned.issues)
     result.add(cleaned.record)

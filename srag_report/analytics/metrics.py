@@ -171,7 +171,7 @@ class MetricsCalculator:
         return replace(
             base,
             status=Status.AVAILABLE,
-            value=round(100 * ((current / days_now) / (previous / days_before) - 1), 1),
+            value=round(100 * ((current / days_now) / (previous / days_before) - 1), 1) + 0.0,  # sem "-0"
             numerator=current,
             denominator=previous,
             releases=(Release("cases", *base.period, current), Release("cases", *before, previous)),

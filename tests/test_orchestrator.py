@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
+from unittest import mock
 
 from srag_report.agent.orchestrator import MAX_REVISIONS, AgentError, Orchestrator
 from srag_report.agent.reasoner import MAX_NEWS, REQUIRED_CALLS, Draft, RuleReasoner, ToolRequests, write_claims
@@ -70,6 +71,17 @@ class RuleModeTests(OrchestratorCase):
         self.assertEqual(len(set(outcome.news)), len(outcome.news))
         self.assertLessEqual(len(outcome.news), MAX_NEWS)
 
+    def test_rules_pick_the_newest_of_each_period(self):
+        def news(period, days):
+            return [{"evidence_id": f"news:{period}{d}", "published": f"2026-12-{d:02d}", "period": period} for d in days]
+
+        def pick(*items):
+            return RuleReasoner().select_news(mock.Mock(content=json.dumps({"items": items})), ())
+
+        self.assertEqual(pick(*news("recent", range(1, 13))), [f"news:recent{d}" for d in range(12, 4, -1)])
+        self.assertEqual(pick(*news("recent", range(10, 16)), *news("reference", range(1, 7))),
+                         [f"news:recent{d}" for d in (15, 14, 13, 12)] + [f"news:reference{d}" for d in (6, 5, 4, 3)])
+
     def test_insufficient_budget_produces_no_report(self):
         with self.assertRaises(AgentError):
             self.run_agent(RuleReasoner(), max_calls=3)
@@ -77,6 +89,15 @@ class RuleModeTests(OrchestratorCase):
 
 
 class MisbehaviourTests(OrchestratorCase):
+    def test_argument_order_does_not_matter(self):
+        calls = [(name, dict(reversed(arguments.items()))) for name, arguments in REQUIRED_CALLS]
+        self.assertEqual(self.run_agent(ScriptedReasoner(calls=calls)).mode, "llm")
+
+    def test_failed_news_selection_is_reported(self):
+        self.assertFalse(self.run_agent(ScriptedReasoner()).news_fallback)
+        (self.directory / "audit.jsonl").unlink()
+        self.assertTrue(self.run_agent(ScriptedReasoner(selection=["news:inventada"])).news_fallback)
+
     def fallback(self, reasoner, **options):
         outcome = self.run_agent(reasoner, **options)
         self.assertEqual(outcome.mode, "regras")

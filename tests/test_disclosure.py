@@ -84,6 +84,37 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(version_risks(before, after), ["cases: 2024-01-06 a 2024-01-10"])
 
 
+class CombinedVersionTests(unittest.TestCase):
+    """Duas versões seguras sozinhas podem isolar poucas pessoas quando lidas juntas."""
+
+    def test_overlapping_periods(self):
+        def deaths(last, count):
+            return [Release("deaths", date(2024, 1, 1), date(2024, 1, last), count)]
+
+        self.assertTrue(version_risks(deaths(27, 100), deaths(28, 102)))
+        self.assertTrue(version_risks(deaths(27, 100), deaths(28, 100)))  # nenhum óbito também é pista
+        self.assertEqual(version_risks(deaths(27, 100), deaths(28, 120)), [])
+        self.assertEqual(version_risks(deaths(27, 100), deaths(27, 100)), [])
+
+    def test_split_categories(self):
+        def cases(**counts):
+            period = date(2024, 1, 1), date(2024, 12, 28)
+            names = {"outras": OTHER_CATEGORIES}
+            return [Release(f"cases@age_band:{names.get(c, c)}", *period, n) for c, n in counts.items()]
+
+        self.assertTrue(version_risks(cases(a=500, outras=60), cases(a=510, b=30, c=33)))
+        self.assertTrue(version_risks(cases(a=500, outras=60), cases(a=510, b=30, outras=32)))
+        self.assertEqual(version_risks(cases(a=500, outras=60), cases(a=500, b=30, c=30)), [])
+
+    def test_zero_deaths_look_like_a_few(self):
+        rows = [{"category": "a", "cases": 900, "closed": 800, "deaths": 100}]
+        shown = [
+            [row["category"] for row in merge_small_categories([*rows, {"category": "b", "cases": 320, "closed": 300, "deaths": n}])]
+            for n in (0, 1, 4)
+        ]
+        self.assertEqual(shown, [shown[0]] * 3)
+
+
 class CategoryTests(unittest.TestCase):
     @staticmethod
     def row(category, cases, closed, deaths):

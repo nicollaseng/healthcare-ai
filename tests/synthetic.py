@@ -3,6 +3,7 @@
 De 01/11/2023 a 28/11/2024 há 20 casos por dia; nos 30 dias finais, até
 28/12/2024, há 40. Em cada grupo de 20 casos: 6 passam por UTI, 10 não e 4 não
 informam; 3 óbitos por SRAG, 1 óbito por outra causa, 14 curas e 2 sem desfecho.
+Idade e classificação giram a cada dia, para que toda categoria tenha óbitos no período.
 """
 
 from __future__ import annotations
@@ -44,14 +45,15 @@ def typical_day(onset: date, groups: int = 1) -> Iterator[Row]:
     """Vinte casos por grupo, sempre com a mesma composição."""
     for index in list(range(20)) * groups:
         in_icu = index < 6
+        who = (index + 7 * onset.toordinal()) % 20
         yield make_row(
             onset,
             UTI="1" if in_icu else "2" if index < 16 else "",
             DT_ENTUTI=(onset + timedelta(days=1)).isoformat() if in_icu else "",
             DT_SAIDUTI=(onset + timedelta(days=5)).isoformat() if in_icu else "",
             EVOLUCAO="2" if index < 3 else "3" if index == 3 else "1" if index < 18 else "",
-            NU_IDADE_N="80" if index < 8 else "30" if index < 12 else "3" if index < 16 else "0",
-            CLASSI_FIN="5" if index < 10 else "4" if index < 16 else "1",
+            NU_IDADE_N="80" if who < 8 else "30" if who < 12 else "3" if who < 16 else "0",
+            CLASSI_FIN="5" if who < 10 else "4" if who < 16 else "1",
             VACINA="1" if index < 5 else "2" if index < 15 else "9",
             VACINA_COV="1" if index < 12 else "2" if index < 18 else "",
         )
