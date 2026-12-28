@@ -54,6 +54,13 @@ class CliTests(ReviewCase):
         self.assertIn("Responda s ou n.", output)
         self.assertNotEqual(self.run_.file("rascunho.html").read_text(), "alterado")
 
+    def test_decided_run_is_refused_before_the_questions(self):
+        self.reject()
+        code, output = self.cli("review", self.run_.id)
+        self.assertEqual(code, 1)
+        self.assertIn("já foi decidida", output)
+        self.assertNotIn("Confere?", output)
+
     def test_verify_and_discard(self):
         self.run_.file("rascunho.html").write_text("alterado")
         self.assertEqual(self.cli("verify", self.run_.id)[0], 1)

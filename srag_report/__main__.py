@@ -5,23 +5,16 @@ from __future__ import annotations
 import argparse
 import sys
 
-from .agent.llm import ClaudeReasoner, LlmUnavailable
-from .agent.orchestrator import AgentError
+from .agent.llm import ClaudeReasoner
 from .agent.reasoner import Reasoner, RuleReasoner
 from .config import Settings, load_settings
-from .governance.audit import AuditError
-from .ingestion.download import IntegrityError, download
+from .errors import EXPECTED_ERRORS
+from .ingestion.download import download
 from .ingestion.manifest import load_manifest
-from .ingestion.pipeline import IngestionError, SchemaError, ingest
+from .ingestion.pipeline import ingest
 from .reporting.html import render
-from .review import CHECKLIST, ReviewError, check_files, decide, discard, export
+from .review import CHECKLIST, ReviewError, check_files, decide, discard, export, undecided
 from .runs import Run, RunError, generate, list_runs, write_private
-from .storage.repository import DatabaseNotReady
-
-# Erros previstos: a mensagem é escrita pelo projeto e não contém dados da base.
-EXPECTED_ERRORS = (
-    IntegrityError, IngestionError, SchemaError, DatabaseNotReady, LlmUnavailable, AgentError, RunError, ReviewError, AuditError,
-)
 
 
 def _reasoner(settings: Settings, llm: bool) -> Reasoner:
@@ -96,9 +89,8 @@ def _confirm(question: str) -> bool:
 def _review(arguments: argparse.Namespace) -> None:
     """Revisão no terminal, uma leitura por vez. Não há modo sem perguntas."""
     run = _find(arguments.run_id)
-    document = run.document()
-    if run.status == "pendente":
-        write_private(run.file("rascunho.html"), render(document))  # refeito do relatório conferido
+    document = undecided(run)  # antes das perguntas, para não perder as respostas
+    write_private(run.file("rascunho.html"), render(document))  # refeito do relatório conferido
     print(f"Abra o rascunho: {run.file('rascunho.html')}\n")
     try:
         confirmed = [i for i, claim in enumerate(document["claims"]) if _confirm(f"- {claim['text']}\n  Confere?")]

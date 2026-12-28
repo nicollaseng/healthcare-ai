@@ -8,6 +8,7 @@ from pathlib import Path
 from srag_report.agent.guardrails import EXPLANATIONS, Claim, check_claims, parse_draft
 from srag_report.agent.reasoner import RuleReasoner, write_claims
 from srag_report.agent.tools import METRIC_GROUPS
+from srag_report.governance.disclosure import WITHHELD_REASON
 
 from .support import call, make_toolbox
 
@@ -104,6 +105,29 @@ class ReviewFindingsTests(GuardrailCase):
         ):
             self.assert_rejected(code, text, GROWTH)
 
+    def test_caveat_covers_only_what_it_qualifies(self):
+        for code, text in (
+            ("efeito_da_vacina", "A vacinação contra influenza protegeu os idosos e não há dados de piora."),
+            ("efeito_da_vacina", "A base não mostra piora e a vacina protegeu os idosos."),
+            ("efeito_da_vacina", "Os dados não deixam de mostrar que a vacina evitou mortes."),
+            ("efeito_da_vacina", "Os dados não mostram piora, a vacina reduziu os casos."),
+            ("pressao_hospitalar", "Os hospitais ficaram lotados, o que os números não mostram em detalhe."),
+            ("gravidade_sem_base", "O vírus está mais agressivo e não há dados sobre a causa."),
+            ("causalidade", "Os números não deixam de mostrar que o frio provocou a alta de casos."),
+            ("causalidade", "Os dados não mostram queda e o frio provocou a alta."),
+            ("causalidade", "Os dados não só indicam alta como mostram que foi causada pelo frio."),
+        ):
+            self.assert_rejected(code, text, "quality:base", section="limitacoes")
+        for text in (
+            "Não é possível concluir, com estes dados, sobre a proteção da vacina.",
+            "A base não mede a proteção e a efetividade da vacina.",
+            "A base não permite avaliar se a vacina protegeu e se reduziu casos.",
+            "Os dados não indicam se os hospitais ficaram lotados.",
+            "A base não informa se a doença ficou mais grave e que fatores a provocaram.",
+            "Os dados não permitem dizer que o frio provocou a alta.",
+        ):
+            self.assert_accepted(text, "quality:base", section="limitacoes")
+
     def test_natural_correct_sentences_pass(self):
         before = "de 30/10/2024 a 28/11/2024"
         self.assert_accepted(f"Após queda no período anterior, os casos subiram 100% {PERIOD}.", GROWTH)
@@ -168,8 +192,7 @@ class CorrectTextTests(GuardrailCase):
         payloads = [e.content for e in self.evidence.values()]
         metrics = [p for p in payloads if p["evidence_id"].startswith("metric:")]
         others = [p for p in payloads if p["evidence_id"] in {"profile:base", "quality:base"}]
-        reason = "Valor retido: permitiria identificar ou deduzir grupos com menos de 5 pessoas."
-        hidden = [m | {"value": None, "status": "indisponivel", "caveats": [*m["caveats"], reason]} for m in metrics]
+        hidden = [m | {"value": None, "status": "indisponivel", "caveats": [*m["caveats"], WITHHELD_REASON]} for m in metrics]
         falling = [m | ({"value": -35.2} if "growth" in m["evidence_id"] else {}) for m in metrics]
         stable = [m | ({"value": 0.0} if "growth" in m["evidence_id"] else {}) for m in metrics]
         for name, values in (("normal", metrics), ("queda", falling), ("estável", stable), ("retido", hidden)):

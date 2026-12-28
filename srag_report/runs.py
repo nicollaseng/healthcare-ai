@@ -38,6 +38,7 @@ try:
 except ImportError:  # Windows: sem trava entre processos
     fcntl = None  # type: ignore[assignment]
 
+DECISION_FIELDS = ("decision", "review_ref", "report_sha256", "page_sha256")
 RUN_ID = re.compile(r"\d{8}-\d{6}-[0-9a-f]{6}")
 
 
@@ -73,20 +74,24 @@ class Run:
         auditoria e com o hash do relatório atual. Escrita parcial ou sobra de outra
         execução é erro, nunca aprovação.
         """
+        return self.verified()[1]
+
+    def verified(self) -> tuple[dict[str, Any], dict[str, Any] | None]:
+        """Relatório e decisão, conferidos uma única vez."""
         document = self.document()
         events = [e for e in read_events(self.file("audit.jsonl")) if e["event"] == "review_decided"]
         audited = [e["details"] | {"decided_at": e["time"]} for e in events]
         path = self.file("review.json")
         if not audited and not path.exists():
-            return None
+            return document, None
         try:
             review = read_json(path)
-            recorded = {name: review[name] for name in ("decision", "review_ref", "report_sha256", "decided_at")}
+            recorded = {name: review[name] for name in (*DECISION_FIELDS, "decided_at")}
         except (OSError, ValueError, KeyError, TypeError):
             raise RunError("A decisão foi registrada só em parte. Gere um novo relatório.") from None
         if audited != [recorded] or recorded["report_sha256"] != digest(document):
             raise RunError("O registro da revisão não corresponde a este relatório.")
-        return dict(review)
+        return document, dict(review)
 
     def exposed_files(self) -> list[str]:
         """Arquivos que outros usuários do computador conseguiriam abrir."""

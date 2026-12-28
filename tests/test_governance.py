@@ -31,7 +31,8 @@ VALID_EVENTS = {
     "fallback_used": {"reason": "rascunho_reprovado"},
     "report_created": {"report_sha256": HASH},
     "review_blocked": {"reason": "conteudo_alterado"},
-    "review_decided": {"decision": "aprovado", "review_ref": "b" * 32, "report_sha256": HASH},
+    "review_decided": {"decision": "aprovado", "review_ref": "b" * 32, "report_sha256": HASH,
+                       "page_sha256": HASH},
 }
 
 

@@ -6,6 +6,7 @@ conta do computador pode decidir. Em produção, a identidade deve vir de um log
 
 from __future__ import annotations
 
+import hashlib
 import secrets
 from collections.abc import Collection
 from datetime import datetime
@@ -53,7 +54,7 @@ def _decide(
     run: Run, approve: bool, reviewer: str, note: str, confirmed_claims: Collection[int], checklist: Collection[str],
     moment: datetime,
 ) -> str:
-    document = _undecided(run)
+    document = undecided(run)
     if len(reviewer.strip()) < 3 or len(note.strip()) < MIN_NOTE:
         raise ReviewError(f"Informe o nome e uma justificativa com pelo menos {MIN_NOTE} caracteres.")
     audit = AuditLog(run.file("audit.jsonl"), lambda: moment)  # a data da decisão é a do evento auditado
@@ -61,29 +62,42 @@ def _decide(
         _require_approvable(run, audit, len(document["claims"]), confirmed_claims, checklist)
 
     reference = secrets.token_hex(16)
+    decided_at = moment.isoformat(timespec="seconds")
+    page = render(document, Release(decided_at[:10], reference)) if approve else render(document, rejected=True)
     recorded = {
         "decision": "aprovado" if approve else "rejeitado", "review_ref": reference, "report_sha256": digest(document),
+        # Textos fixos e estilo podem mudar com o projeto: a decisão vale só para esta página.
+        "page_sha256": _sha256(page.encode()),
     }
     # Ordem segura: se algo falhar no meio, a execução fica inconsistente, nunca aprovada.
     audit.record("review_decided", **recorded)
     save_state(run, audit)
-    personal = {"reviewer": reviewer.strip(), "note": note.strip(), "decided_at": moment.isoformat(timespec="seconds")}
+    personal = {"reviewer": reviewer.strip(), "note": note.strip(), "decided_at": decided_at}
     write_private(run.file("review.json"), recorded | personal)
     if approve:
         export(run)
     return reference
 
 
-def released_page(run: Run, appendix: str = "") -> str:
-    """HTML da versão liberada, refeito a partir do relatório conferido. Recusa qualquer outro estado."""
+def _sha256(content: bytes) -> str:
+    return hashlib.sha256(content).hexdigest()
+
+
+def released_page(run: Run) -> str:
+    """Exatamente a página aprovada: a gravada ou, se ela faltar ou mudar, uma refeita igual."""
     try:
-        review = run.review()
-        document = run.document()
+        document, review = run.verified()
     except RunError as error:
         raise ReviewError(str(error)) from None
     if review is None or review["decision"] != "aprovado":
         raise ReviewError("Este relatório não foi liberado.")
-    return render(document, Release(review["decided_at"][:10], review["review_ref"]), appendix)
+    path = run.file(RELEASED_FILE)
+    stored = path.read_bytes() if path.exists() else b""
+    rebuilt = render(document, Release(review["decided_at"][:10], review["review_ref"])).encode()
+    for content in (stored, rebuilt):
+        if _sha256(content) == review["page_sha256"]:
+            return content.decode()
+    raise ReviewError("O projeto mudou, e a página aprovada não pode ser refeita. Gere e revise um novo relatório.")
 
 
 def export(run: Run) -> None:
@@ -97,10 +111,10 @@ def export(run: Run) -> None:
 
 def check_files(run: Run) -> None:
     """Confere os arquivos que as pessoas abrem, comparando com o relatório íntegro."""
-    document, status = run.document(), run.status
-    if status == "pendente" and not _matches(run.file("rascunho.html"), render(document)):
+    document, review = run.verified()
+    if review is None and not _matches(run.file("rascunho.html"), render(document)):
         raise ReviewError("rascunho.html não corresponde ao relatório. O comando review grava o arquivo de novo.")
-    if status == "aprovado" and not _matches(run.file(RELEASED_FILE), released_page(run)):
+    if review and review["decision"] == "aprovado" and not _matches(run.file(RELEASED_FILE), released_page(run)):
         raise ReviewError(f"{RELEASED_FILE} não corresponde ao que foi liberado. O comando export grava o arquivo de novo.")
 
 
@@ -116,10 +130,10 @@ def discard(run: Run) -> None:
         run.path.rename(run.path.with_name(f"{run.id}.descartada"))
 
 
-def _undecided(run: Run) -> dict[str, Any]:
+def undecided(run: Run) -> dict[str, Any]:
     """Relatório íntegro e ainda sem decisão; remove cópia liberada que não pertença a ele."""
     try:
-        document, review = run.document(), run.review()
+        document, review = run.verified()
     except RunError as error:
         raise ReviewError(str(error)) from None
     if review is not None:

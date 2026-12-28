@@ -50,7 +50,7 @@ EVENT_SCHEMAS: dict[str, dict[str, Any]] = {
     "report_created": record(report_sha256=SHA256),
     "review_blocked": record(reason=CODE),
     "review_decided": record(
-        decision=one_of("aprovado", "rejeitado"), review_ref=OPAQUE_REFERENCE, report_sha256=SHA256
+        decision=one_of("aprovado", "rejeitado"), review_ref=OPAQUE_REFERENCE, report_sha256=SHA256, page_sha256=SHA256
     ),
 }
 

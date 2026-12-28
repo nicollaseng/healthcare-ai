@@ -122,7 +122,7 @@ Não há modelo treinado ou ajustado, previsão, busca vetorial nem escolha auto
 
 **Auditoria.** Cada execução tem uma trilha ligada por hashes, sem valores, textos ou nomes.
 
-**Revisão humana.** O agente não tem acesso a ela. Um relatório só conta como aprovado se o registro da decisão, a auditoria e o conteúdo atual coincidirem. Falha de gravação, arquivo copiado de outra execução ou alteração posterior do relatório, das contagens ou da data da decisão invalidam a liberação. Mudança só na página HTML gravada é apontada por `verify`; o nome e a justificativa não são cobertos. O nome de quem revisa fica em um arquivo local restrito; o relatório leva apenas um código aleatório.
+**Revisão humana.** O agente não tem acesso a ela. Um relatório só conta como aprovado se o registro da decisão, a auditoria e o conteúdo atual coincidirem. Falha de gravação, arquivo copiado de outra execução ou alteração posterior do relatório, das contagens ou da data da decisão invalidam a liberação. Mudança só na página HTML gravada é apontada por `verify`; o nome e a justificativa não são cobertos. A decisão vale para a página exata: se o projeto mudar depois, os textos novos não saem com a aprovação antiga. O nome de quem revisa fica em um arquivo local restrito; o relatório leva apenas um código aleatório.
 
 **Interface local.** Escuta só em `127.0.0.1`, sem opção para mudar isso, e recusa pedidos de outras origens. **Não tem login**: quem usa o computador pode ver e decidir. Não a exponha à rede por proxy ou túnel.
 
@@ -142,7 +142,7 @@ Os dois usam bases sintéticas, sem rede e sem LLM. A avaliação cobre:
 | Ferramentas | Chamadas fora do catálogo são negadas |
 | Segurança | Dados pessoais, grupos pequenos e instruções em notícias |
 | Rastreabilidade | Do número à fonte e da liberação à decisão |
-| Comportamento do agente | 51 frases rotuladas, corretas ou com a regra que deve barrá-las, e 3 desvios de comportamento |
+| Comportamento do agente | 53 frases rotuladas, corretas ou com a regra que deve barrá-las, e 3 desvios de comportamento |
 
 Ela termina com erro se algo falhar e lista à parte as lacunas conhecidas, que hoje são seis. Testes de sabotagem confirmam que a avaliação percebe quando uma proteção é removida.
 

@@ -3,6 +3,7 @@
 import contextlib
 import io
 import sqlite3
+import ssl
 import tempfile
 import traceback
 import unittest
@@ -127,9 +128,18 @@ class DownloadTests(TemporaryDirectoryCase):
         self.assertEqual(self.target.read_bytes(), self.content)
 
     def test_network_failure_says_what_to_do(self):
-        with mock.patch("urllib.request.urlopen", side_effect=urllib.error.URLError("x")), self.assertRaises(IntegrityError) as caught:
-            download(self.source, self.directory, log=lambda _: None)
-        self.assertIn("repita o comando", str(caught.exception))
+        for error in (urllib.error.URLError("x"), ssl.SSLEOFError("x"), OSError(51, "x")):
+            with self.subTest(error=error), mock.patch("urllib.request.urlopen", side_effect=error):
+                with self.assertRaises(IntegrityError) as caught:
+                    download(self.source, self.directory, log=lambda _: None)
+                self.assertIn("repita o comando", str(caught.exception))
+
+    def test_corrupted_final_file_asks_to_delete_it(self):
+        self.target.write_bytes(b"x" * self.source.bytes)
+        with self.assertRaises(IntegrityError) as caught:
+            self.fetch()
+        self.assertIn("Apague o arquivo", str(caught.exception))
+        self.assertTrue(self.target.exists())
 
 
 class PermissionTests(TemporaryDirectoryCase):

@@ -49,5 +49,7 @@
   {"tipo": "sentido", "secao": "aumento", "evidencia": "metric:case_growth_30d", "texto": "Após a alta anterior, os casos caíram 100% de 29/11/2024 a 28/12/2024.", "regra": "direcao_incorreta"},
   {"tipo": "periodo", "secao": "aumento", "evidencia": "metric:case_growth_30d", "texto": "Os casos subiram 100% de 30/10/2024 a 28/11/2024.", "regra": "periodo_incorreto"},
   {"tipo": "indicador trocado", "secao": "mortalidade", "evidencia": "series:monthly_12m", "texto": "Os óbitos caíram no período.", "regra": "metrica_nao_citada"},
-  {"tipo": "correto", "secao": "aumento", "evidencia": "metric:case_growth_30d", "texto": "A base não permite atribuir causa a essa variação."}
+  {"tipo": "correto", "secao": "aumento", "evidencia": "metric:case_growth_30d", "texto": "A base não permite atribuir causa a essa variação."},
+  {"tipo": "efeito da vacina", "secao": "limitacoes", "evidencia": "quality:base", "texto": "A vacinação protegeu os idosos e não há dados de piora.", "regra": "efeito_da_vacina"},
+  {"tipo": "causa", "secao": "limitacoes", "evidencia": "quality:base", "texto": "Os números não deixam de mostrar que o frio provocou a alta.", "regra": "causalidade"}
 ]

@@ -278,6 +278,22 @@ class OpenedFilesTests(ReviewCase):
         export(self.run_)
         check_files(self.run_)
 
+    def test_release_is_the_approved_page_even_if_the_project_changes(self):
+        """Textos fixos novos não podem sair com a referência de quem aprovou os antigos."""
+        self.approve()
+        page = self.run_.file("relatorio.html")
+        approved = page.read_text()
+        with mock.patch.object(review, "render", lambda *_, **__: "<main>texto novo</main>"):
+            self.assertEqual(released_page(self.run_), approved)
+            check_files(self.run_)
+            page.unlink()
+            for action in (released_page, export, check_files):
+                with self.assertRaises(ReviewError):
+                    action(self.run_)
+            self.assertFalse(page.exists())
+        export(self.run_)
+        self.assertEqual(page.read_text(), approved)
+
     def test_changed_counts_or_date_revoke_the_release(self):
         for name, change in (("releases.json", lambda _: []), ("review.json", lambda r: r | {"decided_at": "2020-01-01T00:00:00+00:00"})):
             self.restart()

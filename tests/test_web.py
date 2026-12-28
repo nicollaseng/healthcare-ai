@@ -9,6 +9,7 @@ import urllib.parse
 from html.parser import HTMLParser
 from unittest import mock
 
+from srag_report.agent.orchestrator import AgentError
 from srag_report.agent.reasoner import RuleReasoner
 from srag_report.review import CHECKLIST
 from srag_report.runs import generate
@@ -77,11 +78,12 @@ class FlowTests(WebCase):
         self.assertNotIn(NAME, released)
         self.assertIn(NAME, self.request("GET", self.page)[1])
 
-    def test_missing_database_says_what_to_do(self):
-        with mock.patch.object(self.server, "generate", side_effect=DatabaseNotReady("Execute: ingest")):
-            response, content = self.post("/execucoes", {"token": self.server.token})
-        self.assertEqual(response.status, 409)
-        self.assertIn("ingest", content)
+    def test_expected_errors_say_what_happened(self):
+        for error, text in ((DatabaseNotReady("Execute: ingest"), "ingest"), (AgentError("limite_de_passos"), "Nenhum relatório")):
+            with self.subTest(text=text), mock.patch.object(self.server, "generate", side_effect=error):
+                response, content = self.post("/execucoes", {"token": self.server.token})
+                self.assertEqual(response.status, 409)
+                self.assertIn(text, content)
 
     def test_incomplete_approval_is_refused(self):
         response, content = self.post(f"{self.page}/decisao", self.approval(leitura=[0]))

@@ -16,6 +16,9 @@ MAX_REVISIONS = 2
 class AgentError(RuntimeError):
     """Nem o modo de reserva produziu um rascunho válido: nenhum relatório é gerado."""
 
+    def __init__(self, reason: str) -> None:
+        super().__init__(f"Nenhum relatório foi gerado: os textos não passaram nas verificações ({reason}).")
+
 
 @dataclass(frozen=True, slots=True)
 class Outcome:

@@ -124,9 +124,15 @@ _SEVERITY = re.compile(
     re.IGNORECASE,
 )
 _NOT_MEASURED = re.compile(
-    r"\b(?:n[ãa]o|nem|sem) (?:\w+ ){0,3}(?:med|permit|indic|comprov|prov|mostr|avali|demonstr|signific|inform|estim|conclu"
+    # "não deixa de mostrar" e "não só indica" afirmam, em vez de ressalvar.
+    r"\b(?:n[ãa]o|nem|sem) (?!(?:\w+ ){0,2}(?:deix\w*|s[óo]|apenas|somente|d[úu]vidas?|neg\w+)\b)(?:\w+ ){0,3}(?:med|permit|indic|comprov|prov|mostr|avali|demonstr|signific|inform|estim|conclu"
     r"|afirm|trat|traz|equival|descrev|represent|reflet|retrat|h[áa] dados)\w*",
     re.IGNORECASE,
+)
+# Depois de "e", um novo verbo no passado sai do alcance da ressalva: "não mostra piora e a vacina protegeu".
+_NEW_CLAIM = re.compile(r"\be (?!(?:se|que|nem)\b)(?:\w+ ){0,6}?(?:\w+(?:ou|eu|iu|aram|eram|iram)|trouxe|fez|foi)\b", re.IGNORECASE)
+_ASIDE = re.compile(
+    r",\s(?:com (?:os|as|est[ea]s|ess[ea]s) dados|nest[ae]s? \w+|por si s[óo]|sozinh[oa]s?|isoladamente),", re.IGNORECASE
 )
 _STABLE = re.compile(r"\best(?:[áa]ve(?:l|is)|abil\w+)\b", re.IGNORECASE)
 _METHOD = re.compile(
@@ -213,23 +219,24 @@ def _check_claim(claim: Claim, evidence: Mapping[str, Evidence]) -> Iterator[str
 
 
 def _asserted(pattern: re.Pattern[str], content: str) -> bool:
-    """O termo aparece sem uma ressalva antes dele na mesma oração ("não permite atribuir causa")."""
-    for clause in re.split(r"[,.;:!?]\s+|\b(?:mas|por[ée]m|contudo)\b", content):
+    """O termo aparece sem uma ressalva que o alcance ("não permite atribuir causa")."""
+    for clause in re.split(r"[,.;:!?]\s+|\b(?:mas|por[ée]m|contudo)\b", _ASIDE.sub(" ", content)):
         caveat = _NOT_MEASURED.search(clause)
-        if any(caveat is None or found.start() < caveat.start() for found in pattern.finditer(clause)):
-            return True
+        for found in pattern.finditer(clause):
+            if caveat is None or found.start() < caveat.start() or _NEW_CLAIM.search(clause[caveat.end() : found.end()]):
+                return True
     return False
 
 
 def _unmeasured_subjects(claim: Claim) -> Iterator[str]:
     """Temas que a base não mede. Efeito de vacina não passa nem como hipótese, pelo risco à saúde."""
-    clauses = [c for c in re.split(r"[.;!?]\s+|\b(?:mas|por[ée]m|contudo)\b", claim.text) if not _NOT_MEASURED.search(c)]
-    if any(_VACCINE.search(clause) and _VACCINE_EFFECT.search(clause) for clause in clauses):
+    sentences = re.split(r"[.;!?]\s+", claim.text)
+    if any(_VACCINE.search(sentence) and _asserted(_VACCINE_EFFECT, sentence) for sentence in sentences):
         yield "efeito_da_vacina"
     if claim.kind == "fato":
-        if any(_PRESSURE.search(clause) for clause in clauses):
+        if _asserted(_PRESSURE, claim.text):
             yield "pressao_hospitalar"
-        if any(_SEVERITY.search(clause) for clause in clauses):
+        if _asserted(_SEVERITY, claim.text):
             yield "gravidade_sem_base"
 
 

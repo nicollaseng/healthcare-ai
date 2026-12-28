@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import http.client
 import os
-import urllib.error
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
@@ -38,7 +37,7 @@ def verify(path: Path, source: SourceFile) -> str:
         raise IntegrityError(f"{path.name}: incompleto, {size} de {source.bytes} bytes")
     digest = sha256_of(path)
     if source.sha256 and digest != source.sha256:
-        raise IntegrityError(f"{path.name}: SHA-256 diferente do manifesto; repita o comando download")
+        raise IntegrityError(f"{path.name}: SHA-256 diferente do manifesto")
     return digest
 
 
@@ -54,7 +53,10 @@ def download(source: SourceFile, raw_dir: Path, log: Callable[[str], None] = pri
     os.chmod(raw_dir, 0o700)
     target = raw_dir / source.filename
     if target.exists():
-        verify(target, source)
+        try:
+            verify(target, source)
+        except IntegrityError as error:
+            raise IntegrityError(f"{error}. Apague o arquivo e repita o comando download") from None
         log(f"{target.name}: já presente e íntegro")
         return target
 
@@ -68,14 +70,17 @@ def download(source: SourceFile, raw_dir: Path, log: Callable[[str], None] = pri
         request = urllib.request.Request(source.url, headers=headers)
         try:
             _fetch(request, partial)
-        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError):
-            raise IntegrityError(f"{source.filename}: falha de rede; repita o comando para continuar de onde parou") from None
+        except (OSError, http.client.HTTPException) as error:  # inclui TLS cortado e disco cheio
+            raise IntegrityError(
+                f"{source.filename}: download interrompido ({type(error).__name__}). Confira a rede e o espaço em disco"
+                " e repita o comando para continuar de onde parou"
+            ) from None
     try:
         verify(partial, source)
-    except IntegrityError:
+    except IntegrityError as error:
         if partial.stat().st_size >= source.bytes:
             partial.unlink()  # completo, mas corrompido: não há o que retomar
-        raise
+        raise IntegrityError(f"{error}. Repita o comando download") from None
     partial.replace(target)
     log(f"{target.name}: concluído e íntegro")
     return target
